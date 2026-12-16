@@ -94,16 +94,24 @@ function setVoice(list, data, name) {
   draw()
 }
 function jiafei(x) {
-  const edges = [
-    1.31, 1.67, 1.97, 2.21, 2.75, 3.4, 4.21, 4.69, 5.06, 5.4, 5.86, 6.13, 6.36,
-    6.57, 6.82, 7.04, 7.26, 7.47, 7.72, 8.02, 8.37, 9.08, 9.59, 10.28,
-  ]
-  const data = bank(
-    x.subarray(0, Math.round(rate * 10.28)),
+  const hasVocalStem = x.length === 10 * rate
+  // The new bank starts with the original scream, then the verse from 31–40 s.
+  const edges = hasVocalStem
+    ? [
+        1.31, 1.71, 2.015, 2.235, 2.535, 3.03, 3.59, 4.13, 4.66, 5.36,
+        5.85, 6.018, 6.355, 6.59, 6.875, 7.45, 7.69, 7.975, 8.245, 8.54,
+        9.04, 9.62,
+      ]
+    : [
+        1.31, 1.67, 1.97, 2.21, 2.75, 3.4, 4.21, 4.69, 5.06, 5.4, 5.86, 6.13, 6.36,
+        6.57, 6.82, 7.04, 7.26, 7.47, 7.72, 8.02, 8.37, 9.08, 9.59, 10.28,
+      ]
+  const skip = hasVocalStem ? [0, 10] : [0, 6, 20, 21]
+  const voice = bank(
+    x.subarray(0, Math.round(rate * edges.at(-1))),
     edges.length,
     edges.slice(0, -1),
-  )
-  const voice = data.filter((_, i) => ![0, 6, 20, 21].includes(i))
+  ).filter((_, i) => !skip.includes(i))
   voice.push(...bank(x.slice(0.38 * rate, 0.98 * rate), 1))
   setVoice(defaults, voice, 'Ye Hua Xiang')
   status('Click to draw · Drag to move · Right-click to delete')
@@ -141,7 +149,10 @@ $('clip').onclick = () =>
       $('source').textContent = 'Ye Hua Xiang · Mix'
       return
     }
-    if (f.name === 'voice.wav' && Math.abs(x.length / rate - 14.535) < 0.1)
+    if (
+      f.name === 'voice.wav' &&
+      (x.length === 10 * rate || Math.abs(x.length / rate - 14.535) < 0.1)
+    )
       return jiafei(x)
     setVoice(list, bank(x, list.length), 'Custom vocal')
     status('Vocal loaded')

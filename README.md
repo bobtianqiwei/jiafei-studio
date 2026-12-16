@@ -22,6 +22,15 @@ python3.11 -m venv .venv
 .venv/bin/python separate.py jiafei-ye-hua-xiang.mp3
 ```
 
+### Local vocal stem
+
+To use the matching 48 kHz studio export for the 20 verse syllables, save the original Demucs bank as `previews/voice-original.wav` first. The following command creates `public/voice.wav` with the new verse and the original scream. The cuts match this specific export. Both recordings stay local.
+
+```sh
+.venv/bin/python -m pip install scipy
+.venv/bin/python prepare_voice.py "yehuaxiang vocal.aif" previews/voice-original.wav
+```
+
 ## Play and edit
 
 - Space plays or pauses. Click the ruler to seek. Use the piano, computer keys starting at A, or Web MIDI in a supported browser on localhost or HTTPS. Live keys trigger short samples.
