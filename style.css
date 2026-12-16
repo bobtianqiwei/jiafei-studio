@@ -934,3 +934,34 @@ dialog::backdrop {
     font-size: 11px;
   }
 }
+#prefs label {
+  justify-content:space-between;
+  font: 13px Arial,sans-serif;
+  margin:14px 0;
+  padding:0;
+  border:0;
+}
+#prefs input { width:72px; padding:5px; border:1px solid #ba84a7; border-radius:5px; background:#fff; text-align:right }
+#preferences {font-size:18px;padding:0 6px}
+#trill {height:25px}
+#trill:disabled {opacity:.6; cursor:default}
+.note.trilled {border-color:#652998; box-shadow:inset 0 -4px #aa38ea}
+.note.trilled::before {content:'tr ';font-style:italic}
+@media(max-width:460px) {
+  .piano .bar {height:auto;min-height:42px;flex-wrap:wrap;padding:6px}
+  #midi {margin-left:0}
+  .piano h2 {font-size:13px}
+  #status {min-width:0;overflow-wrap:anywhere}
+}
+.effect span {display:flex;align-items:center;gap:6px}
+.effect button {font-size:10px;height:18px;padding:0 5px}
+#accentRow:not([hidden]) {display:flex;align-items:center;justify-content:space-between;margin:3px 16px 7px;gap:4px}
+#accent {font-size:11px;padding:0 6px;flex:1;height:25px}
+#threshold {width:50px;border:1px solid #af799c;border-radius:5px;height:25px;text-align:center;background:#fffc}
+@media(min-width:681px) and (max-width:920px) {
+  #sliders {grid-column:1/-1}
+}
+@media(min-width:921px) and (max-width:1080px){
+  #sliders {padding:6px 10px}
+  #accentRow:not([hidden]) {margin-inline:8px}
+}

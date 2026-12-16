@@ -178,6 +178,7 @@
           </div>
           <div id="scroll"><div id="roll"></div></div>
           <div class="foot">
+            <button id="trill" title="Toggle trill on the selected note" disabled>Trill</button>
             <span id="status" role="status"
               >Click to draw · Drag to move · Right-click to delete</span
             ><button id="back">
@@ -195,6 +196,11 @@
             </button>
           </h2>
           <div id="sliders"></div>
+          <div id="accentRow">
+            <button id="accent">Scream accent</button>
+            <span> &gt; </span>
+            <input aria-label="Scream velocity threshold" id="threshold" type="number" min="1" max="127" value="110"/>
+          </div>
           <button id="random"><i data-lucide="dices"></i>Surprise me!</button>
         </section>
       </div>
@@ -205,7 +211,8 @@
           <button id="down" aria-label="Octave down">−</button
           ><b id="oct">Octave 4</b
           ><button id="up" aria-label="Octave up">+</button
-          ><button id="midi"><i data-lucide="cable"></i>Connect MIDI</button>
+          ><button id="preferences" aria-label="Settings" title="Settings">⚙</button>
+          <button id="midi"><i data-lucide="cable"></i>Connect MIDI</button>
         </div>
         <div id="keys"></div>
       </section>
@@ -234,6 +241,17 @@
       >
         Load vocal</button
       ><button id="restore">Use default</button>
+    </dialog>
+    <dialog id="prefs">
+      <form method="dialog">
+        <h2>Settings<button aria-label="Close">×</button></h2>
+        <label>Live chord window (ms)<input type="number" id="liveMs" min="0" max="400" value="100"></label>
+        <label>Piano roll chord window (ms)<input type="number" id="rollMs" min="0" max="400" value="50"></label>
+        <label>Trill speed (Hz)<input type="number" id="trillHz" min="1" max="20" value="9"></label>
+        <label>Trill interval (semitones)<input type="number" id="interval" min="1" max="12" value="5"></label>
+        <label>Release (ms)<input type="number" id="releaseMs" min="0" max="150" value="8"></label>
+        <button type="button" id="defaults">Reset settings</button>
+      </form>
     </dialog>
     <input type="file" hidden id="file" />
     <script type="module" src="./main.js"></script>

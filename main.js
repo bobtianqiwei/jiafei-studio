@@ -80,6 +80,7 @@ const syllableCount = () => labels.length - Number(hasScream)
 function setVoice(list, data, name, scream = true) {
   silence()
   hasScream = scream
+  $('accentRow').hidden = !scream
   cursor = -1
   stop()
   labels = list
@@ -183,10 +184,10 @@ $('clip').onclick = () =>
   })
 const fx = {}
 const settings = [
-  ['robot', 'Robot pitch', 0, 100, 88, '%'],
+  ['robot', 'Robot pitch', 0, 100, 100, '%'],
   ['formant', 'Formant', -12, 12, 2, ' st'],
   ['repeat', 'Stutter', 0, 7, 0, '×'],
-  ['vibrato', 'Vibrato', 0, 100, 12, '%'],
+  ['vibrato', 'Vibrato', 0, 100, 0, '%'],
   ['drive', 'Distortion', 0, 100, 8, '%'],
 ]
 for (const [id, title, min, max, value, unit] of settings) {
@@ -206,6 +207,13 @@ for (const [id, title, min, max, value, unit] of settings) {
     '">'
   $('sliders').append(row)
   const input = row.lastChild
+  if (id === 'vibrato' || id === 'drive') {
+    const toggle = document.createElement('button')
+    toggle.id = id + 'Velocity'
+    toggle.textContent = 'Velocity'
+    toggle.title = 'Increase ' + title + ' on harder notes'
+    row.firstChild.append(toggle)
+  }
   input.oninput = () => {
     fx[id] = +input.value
     input.style.setProperty('--v', (100 * (fx[id] - min)) / (max - min) + '%')
@@ -267,10 +275,16 @@ function demoSong() {
   }
   const choice = demo++ % 4
   if (choice === 0) {
-    const notes = goldberg.map(([tick, p, duration, velocity]) => ({
-      ...note(tick / 480, p, duration / 480),
-      v: Math.sqrt(velocity / 127),
-    }))
+    // Keep the left hand intact under the right-hand ornaments.
+    const notes = []
+    const ornaments = new Map([[2707, [2955,-1]], [8210,[8490,-1]], [9907,[10866,1]], [18710,[18969,1]], [30181,[30441,-1]]])
+    let until = 0
+    for (const [tick,p,duration,velocity] of goldberg) {
+      if (tick < until && p >= 66) continue
+      const [end,trill] = ornaments.get(tick) ?? [tick + duration, 0]
+      if (trill) until = end
+      notes.push({...note(tick/480,p,(end-tick)/480), trill, v: Math.sqrt(velocity/127)})
+    }
     tracks = [vocal('Goldberg Aria', notes)]
     $('tempo').value = 120
     switchTo(0)
@@ -303,7 +317,73 @@ function demoSong() {
   switchTo(0)
 }
 $('demo').onclick = demoSong
-const chordWindow = 0.05
+const prefs = {}
+const fields = [...document.querySelectorAll('#prefs input, #threshold')]
+function readSettings(reset = false) {
+  for (const field of fields) {
+    const key = 'jiafei.' + field.id
+    const saved = reset ? null : localStorage.getItem(key)
+    field.value = saved ?? field.defaultValue
+    if (!field.value || !field.validity.valid) field.value = field.defaultValue
+    prefs[field.id] = +field.value
+    if (reset) localStorage.removeItem(key)
+  }
+}
+readSettings()
+const switches = ['driveVelocity','vibratoVelocity','accent']
+function toggleEffect(id, enabled) {
+  $(id).classList.toggle('on', enabled)
+  $(id).setAttribute('aria-pressed',enabled)
+  if (id === 'accent') $('threshold').disabled = !enabled
+}
+for (const id of switches) {
+  toggleEffect(id,localStorage.getItem(id)==='true')
+  $(id).onclick=()=>{
+    const enabled = !$(id).classList.contains('on')
+    toggleEffect(id,enabled)
+    localStorage.setItem(id,enabled)
+    refresh()
+  }
+}
+$('preferences').onclick = () => $('prefs').showModal()
+$('defaults').onclick = () => { readSettings(true); draw(); refresh() }
+for (const field of fields) field.onchange = () => {
+  if (!field.value || !field.validity.valid) field.value = prefs[field.id]
+  prefs[field.id] = +field.value
+  localStorage.setItem('jiafei.' + field.id,field.value)
+  draw()
+  refresh()
+}
+$('trill').onclick = () => {
+  if (!selected) return
+  remember()
+  selected.trill = selected.trill ? 0 : 1
+  draw()
+  refresh()
+  if (!player) preview(selected)
+}
+function dynamics(velocity) {
+  const strength = Math.max(0,(velocity-64)/63)
+  return {...fx,
+    vibrato: Math.min(100,fx.vibrato+($('vibratoVelocity').classList.contains('on')?4*strength:0)),
+    drive: Math.min(100,fx.drive+($('driveVelocity').classList.contains('on')?6*strength:0))}
+}
+function accentFor(velocity, syllable) {
+  return hasScream && syllable !== labels.length-1 && velocity > prefs.threshold && $('accent').classList.contains('on')
+}
+function addScream(y) {
+  const scream = samples.at(-1).x
+  for(let i=0;i<Math.min(y.length,scream.length);i++)
+    y[i]+=scream[i]*0.55*Math.min(1,i/90,(scream.length-i)/350,(y.length-i)/350)
+}
+function renderNote(n,accent=true) {
+  const velocity = Math.round((n.v??Math.SQRT1_2)**2*127)
+  const effects = dynamics(velocity)
+  if(n.trill) Object.assign(effects,{trill:n.trill*prefs.interval,trillHz:prefs.trillHz})
+  const y = sing(samples[n.s],n.p,n.d*seconds(),effects)
+  if(accent && accentFor(velocity,n.s)) addScream(y)
+  return y
+}
 function assign(t) {
   t.notes.sort((a, b) => a.t - b.t || b.p - a.p)
   let step = 0,
@@ -313,7 +393,7 @@ function assign(t) {
     let end = i + 1
     while (
       end < t.notes.length &&
-      (t.notes[end].t - first.t) * seconds() <= chordWindow &&
+      (t.notes[end].t - first.t) * seconds() <= prefs.rollMs / 1000 &&
       t.notes[end].t < first.t + first.d
     )
       end++
@@ -435,6 +515,9 @@ function length() {
 function draw() {
   const t = track()
   assign(t)
+  $('trill').disabled = !selected
+  $('trill').classList.toggle('on',!!selected?.trill)
+  $('trill').setAttribute('aria-pressed',!!selected?.trill)
   $('syllable').disabled = !selected
   $('syllable').value = selected?.lyric ?? ''
   $('scream').hidden = !hasScream || !!t.audio
@@ -463,6 +546,7 @@ function draw() {
   for (const n of t.notes) {
     const el = document.createElement('div')
     el.className = 'note' + (n === selected ? ' active' : '')
+    if (n.trill) el.classList.add('trilled')
     el.note = n
     el.textContent = labels[n.s]
     el.append(document.createElement('i'))
@@ -572,6 +656,7 @@ let ctx,
 function unlockAudio() {
   ctx ??= new AudioContext()
   ctx.resume()
+  if (midiAccess?.inputs.size) $('midi').textContent = 'MIDI connected'
   window.removeEventListener('pointerdown', unlockAudio)
   window.removeEventListener('keydown', unlockAudio)
 }
@@ -586,16 +671,21 @@ function sound(x, gain = 1) {
   src.connect(volume).connect(ctx.destination)
   src.release = () => {
     const now = ctx.currentTime
+    if (ctx.state !== 'running') {
+      src.disconnect()
+      src.stop()
+      return
+    }
     volume.gain.setValueAtTime(gain, now)
-    volume.gain.linearRampToValueAtTime(0, now + 0.025)
-    src.stop(now + 0.025)
+    volume.gain.linearRampToValueAtTime(0, now + prefs.releaseMs / 1000)
+    src.stop(now + prefs.releaseMs / 1000)
   }
   return src
 }
 let audition
 function preview(n) {
   audition?.release()
-  const src = sound(sing(samples[n.s], n.p, n.d * seconds(), fx), 0.75)
+  const src = sound(renderNote(n), 0.75)
   audition = src
   src.onended = () => {
     if (audition === src) audition = null
@@ -604,12 +694,18 @@ function preview(n) {
 }
 const active = new Map()
 const liveChord = new Set()
-const liveChordMs = 100
+let accented = false
+
 let cursor = -1,
   onset = -Infinity
 function release(id) {
-  active.get(id)?.release()
+  const voice = active.get(id)
+  if (!voice) return
   active.delete(id)
+  if (![...active.values()].some(other => other.key === voice.key))
+    voice.key?.classList.remove('held')
+  voice.accent?.release()
+  voice.release()
 }
 function silence(prefix = '') {
   for (const id of active.keys()) if (id.startsWith(prefix)) release(id)
@@ -620,15 +716,24 @@ function silence(prefix = '') {
 }
 function live(id, p, v = 1, now = performance.now()) {
   release(id)
-  if (!active.size || now - onset > liveChordMs || liveChord.has(p)) {
+  if (!active.size || now - onset > prefs.liveMs || liveChord.has(p)) {
     liveChord.clear()
+    accented = false
     cursor = (cursor + 1) % syllableCount()
     onset = now
   }
   liveChord.add(p)
   const s = cursor
   const loop = {}
-  const src = sound(sing(samples[s], p, 0.55, fx, loop), v)
+  const velocity = id.startsWith('midi:') ? Math.round(v*127) : 64
+  const src = sound(sing(samples[s], p, 0.55, dynamics(velocity), loop), v)
+  if (!accented && accentFor(velocity,s)) {
+    accented = true
+    const y = new Float32Array(samples.at(-1).x.length)
+    addScream(y)
+    src.accent = sound(y,v)
+    src.accent.start()
+  }
   src.loop = true
   src.loopStart = loop.loopStart
   src.loopEnd = loop.loopEnd
@@ -637,10 +742,7 @@ function live(id, p, v = 1, now = performance.now()) {
   const key = $('keys').querySelector('[data-p="' + p + '"]')
   key?.classList.add('held')
   src.key = key
-  src.onended = () => {
-    if (![...active.values()].some((voice) => voice.key === key))
-      key?.classList.remove('held')
-  }
+
 }
 function press(e, pitch) {
   e.target.setPointerCapture(e.pointerId)
@@ -662,9 +764,12 @@ function mix() {
     if (t.audio) {
       for (let i = 0; i < t.audio.length; i++) x[i] += t.audio[i] * t.level
     }
+    let lastAccent = -1
     for (const n of t.notes) {
       const start = Math.round(n.t * seconds() * rate)
-      const y = sing(samples[n.s], n.p, n.d * seconds(), fx)
+      const accent = lastAccent !== n.group && accentFor(Math.round((n.v??Math.SQRT1_2)**2*127),n.s)
+      if (accent) lastAccent = n.group
+      const y = renderNote(n,accent)
       for (let i = 0; i < y.length; i++)
         x[start + i] += y[i] * t.level * (n.v ?? 1)
     }
@@ -793,7 +898,7 @@ window.onkeydown = (e) => {
     e.ctrlKey ||
     e.altKey ||
     e.target.matches('input,select') ||
-    document.querySelector('dialog').open
+    document.querySelector('dialog[open]')
   )
     return
   if (e.code === 'Space') {
@@ -824,7 +929,10 @@ async function connectMidi(automatic = false) {
         input.onmidimessage = ({ data: [cmd, p, v], timeStamp }) => {
           const channel = `midi:${input.id}:${cmd & 15}:`
           const type = cmd & 240
-          if (type === 144 && v) live(channel + p, p, v / 127, timeStamp)
+          if (type === 144 && v) {
+            live(channel + p, p, v / 127, timeStamp)
+            if (ctx.state !== 'running') $('midi').textContent = 'Enable sound'
+          }
           else if (type === 128 || type === 144) release(channel + p)
           else if (type === 176 && (p === 120 || p === 123)) silence(channel)
         }

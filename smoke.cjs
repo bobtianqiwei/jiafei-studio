@@ -55,7 +55,7 @@ async function run() {
     const audio = await fs.readFile('audio.js', 'base64')
     const { sing, synth } = await import('data:text/javascript;base64,' + audio)
     const [mei, ci] = synth(['e', 'i'])
-    const fx = { robot: 88, formant: 2, repeat: 0, vibrato: 12, drive: 8 }
+    const fx = { robot: 100, formant: 2, repeat: 0, vibrato: 0, drive: 8 }
     const checkVoice = async (i, sample, pitch) => {
       const expected = sing(sample, pitch, 0.55, fx, {})
       const actual = await page.evaluate(
@@ -74,6 +74,7 @@ async function run() {
     await page.evaluate(() => {
       for (const p of [60, 64, 67, 72]) window.midi(128, p, 0)
     })
+    assert.equal(await page.locator('#keys .held').count(),0)
     await page.waitForFunction(() => !window.audible())
     await page.keyboard.down('a')
     await page.evaluate(() => window.midi(144, 64, 100))
@@ -87,7 +88,18 @@ async function run() {
     await page.keyboard.up('a')
     await page.waitForFunction(() => !document.querySelector('#keys .held'))
     const notes = page.locator('.note')
-    assert.equal(await notes.count(), 51)
+    assert.equal(await notes.count(), 98)
+    assert.equal(await page.locator('.trilled').count(),5)
+    await page.click('#preferences')
+    await page.fill('#liveMs','125')
+    await page.press('#liveMs','Tab')
+    assert.equal(await page.evaluate(()=>localStorage.getItem('jiafei.liveMs')),'125')
+    await page.click('#defaults')
+    await page.keyboard.press('Escape')
+    await page.locator('.trilled').first().click()
+    await page.click('#trill')
+    assert.equal(await page.locator('.trilled').count(),4)
+    await page.click('#trill')
     assert.deepEqual((await notes.allTextContents()).slice(0, 6), [
       'Mei',
       'Mei',

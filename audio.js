@@ -170,18 +170,24 @@ export function sing(sample, pitch, seconds, fx, loop = null) {
       const { center, lag } = marks[m]
       const voiced = lags[Math.floor(pos / 220)]
       const bend = fx.vibrato * 0.045 * Math.sin((tau * 7 * i) / rate)
+      const trill = fx.trill && Math.floor(2 * fx.trillHz * i / rate) % 2 ? fx.trill : 0
       const step =
-        (rate / hz(pitch + bend)) * (base / lag) ** (fx.robot / 100 - 1)
-      const width = Math.ceil(Math.max(step, lag / speed))
+        (rate / hz(pitch + bend + trill)) * (base / lag) ** (fx.robot / 100 - 1)
+      // Limit each grain to roughly one source cycle at extreme transpositions.
+      const ratio = lag / step
+      const readSpeed = Math.max(ratio * 0.8, Math.min(speed, ratio * 1.35))
+      const width = Math.ceil(Math.max(step, lag / readSpeed))
+      const origin = Math.round(i)
       for (let j = -width; j <= width; j++) {
-        const dest = Math.round(i) + j
+        const dest = origin + j
         if (dest < 0 || dest >= length) continue
-        const src = voiced ? center + j * speed : pos + j
+        const offset = dest - i
+        const src = voiced ? center + offset * readSpeed : pos + offset
         const n = Math.floor(src),
           frac = src - n
         const v = (x[n] || 0) * (1 - frac) + (x[n + 1] || 0) * frac
         out[start + dest] +=
-          (v * (0.5 + 0.5 * Math.cos((Math.PI * j) / width)) * step) / width
+          (v * (0.5 + 0.5 * Math.cos((Math.PI * offset) / width)) * step) / width
       }
       i += step
     }
