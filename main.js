@@ -2,7 +2,6 @@
 import {
   createIcons,
   AudioLines,
-  CodeXml,
   Mic,
   ChevronDown,
   Download,
@@ -29,7 +28,17 @@ import {
   noteFramesToTime,
 } from '@spotify/basic-pitch/esm/toMidi.js'
 import { Midi } from '@tonejs/midi'
-import { rate, decode, bank, synth, sing, wav } from './audio.js'
+import { goldberg } from './goldberg.js'
+import {
+  rate,
+  decode,
+  bank,
+  synth,
+  sing,
+  wav,
+  slice,
+  voiceIndex,
+} from './audio.js'
 
 const $ = (id) => document.getElementById(id)
 const status = (s) => ($('status').textContent = s)
@@ -37,7 +46,6 @@ const icons = () =>
   createIcons({
     icons: {
       AudioLines,
-      CodeXml,
       Mic,
       ChevronDown,
       Download,
@@ -61,25 +69,18 @@ const icons = () =>
     },
   })
 icons()
-for (let i = 0; i < 360; i++) {
-  $('disc').insertAdjacentHTML(
-    'beforeend',
-    '<path transform="rotate(' +
-      i +
-      ')" d="M0 -99L1.9 -99L0 0Z" stroke="none" fill="hsl(' +
-      i * 3 +
-      ',90%,' +
-      (77 + 18 * Math.sin(i * 0.12)) +
-      '%)"/>',
-  )
-}
 const defaults =
-  'Mei Ci Dou Xiang Zhuang Zuo Hen Jue Jiang Dan Shi Jian Mian Zi Ji Que Jiao Xie Tou Xiang Ah'.split(
+  'Mei Ci Dou Xiang Zhuang Zuo Hen Jue Jiang Dan Shi Jian Mian Zi Ji Que Jiao Xie Tou Xiang Scream'.split(
     ' ',
   )
 let labels = defaults,
   samples = synth('eioaaoueaaiiaiiuoioaa'.split(''))
-function setVoice(list, data, name) {
+let hasScream = true
+const syllableCount = () => labels.length - Number(hasScream)
+function setVoice(list, data, name, scream = true) {
+  silence()
+  hasScream = scream
+  cursor = -1
   stop()
   labels = list
   samples = data
@@ -93,18 +94,37 @@ function setVoice(list, data, name) {
   history.length = 0
   draw()
 }
-function jiafei(x) {
+function jiafei(x, index) {
+  if (index) {
+    const names = [],
+      voice = []
+    let frame = 44100
+    for (const [name, length] of index) {
+      const start = Math.round((frame * rate) / 44100)
+      frame += length
+      const end = Math.round((frame * rate) / 44100)
+      if (end <= start || end > x.length + 1) throw Error('Invalid vocal cut')
+      names.push(name)
+      voice.push(slice(x.subarray(start, end)))
+    }
+    names.push('Scream')
+    voice.push(slice(x.subarray(0.38 * rate, 0.98 * rate)))
+    setVoice(names, voice, 'Ye Hua Xiang')
+    status('Click to draw · Drag to move · Right-click to delete')
+    return
+  }
+  // Support the older 20-syllable banks.
+
   const hasVocalStem = x.length === 10 * rate
   // The new bank starts with the original scream, then the verse from 31–40 s.
   const edges = hasVocalStem
     ? [
-        1.31, 1.71, 2.015, 2.235, 2.535, 3.03, 3.59, 4.13, 4.66, 5.36,
-        5.85, 6.018, 6.355, 6.59, 6.875, 7.45, 7.69, 7.975, 8.245, 8.54,
-        9.04, 9.62,
+        1.31, 1.71, 2.015, 2.235, 2.535, 3.03, 3.59, 4.13, 4.66, 5.36, 5.85,
+        6.018, 6.355, 6.59, 6.875, 7.45, 7.69, 7.975, 8.245, 8.54, 9.04, 9.62,
       ]
     : [
-        1.31, 1.67, 1.97, 2.21, 2.75, 3.4, 4.21, 4.69, 5.06, 5.4, 5.86, 6.13, 6.36,
-        6.57, 6.82, 7.04, 7.26, 7.47, 7.72, 8.02, 8.37, 9.08, 9.59, 10.28,
+        1.31, 1.67, 1.97, 2.21, 2.75, 3.4, 4.21, 4.69, 5.06, 5.4, 5.86, 6.13,
+        6.36, 6.57, 6.82, 7.04, 7.26, 7.47, 7.72, 8.02, 8.37, 9.08, 9.59, 10.28,
       ]
   const skip = hasVocalStem ? [0, 10] : [0, 6, 20, 21]
   const voice = bank(
@@ -120,7 +140,9 @@ async function loadDefault() {
   try {
     const res = await fetch('./voice.wav')
     if (!res.ok) throw Error()
-    jiafei(await decode(await res.arrayBuffer()))
+    const data = await res.arrayBuffer()
+    const index = voiceIndex(data)
+    jiafei(await decode(data), index)
   } catch {
     setVoice(defaults, synth('eioaaoueaaiiaiiuoioaa'.split('')), 'Synth voice')
     status('Synth preview · Load a vocal in Voice bank')
@@ -136,6 +158,8 @@ $('clip').onclick = () =>
     const list = $('lyrics').value.trim().split(/\s+/)
     if (!list[0]) throw Error('Enter syllables first')
     const data = await f.arrayBuffer()
+    const index = voiceIndex(data)
+    if (index) return jiafei(await decode(data), index)
     const digest = await crypto.subtle.digest('SHA-256', data.slice(0))
     const hash = Array.from(new Uint8Array(digest), (v) =>
       v.toString(16).padStart(2, '0'),
@@ -154,7 +178,7 @@ $('clip').onclick = () =>
       (x.length === 10 * rate || Math.abs(x.length / rate - 14.535) < 0.1)
     )
       return jiafei(x)
-    setVoice(list, bank(x, list.length), 'Custom vocal')
+    setVoice(list, bank(x, list.length), 'Custom vocal', false)
     status('Vocal loaded')
   })
 const fx = {}
@@ -241,6 +265,18 @@ function demoSong() {
     remember()
     stop()
   }
+  const choice = demo++ % 4
+  if (choice === 0) {
+    const notes = goldberg.map(([tick, p, duration, velocity]) => ({
+      ...note(tick / 480, p, duration / 480),
+      v: Math.sqrt(velocity / 127),
+    }))
+    tracks = [vocal('Goldberg Aria', notes)]
+    $('tempo').value = 120
+    switchTo(0)
+    $('scroll').scrollTop = (high - notes[1].p - 3) * 22
+    return
+  }
   const melodies = [
     [
       64, 67, 69, 72, 71, 69, 67, 64, 62, 64, 67, 69, 67, 64, 62, 60, 64, 67,
@@ -249,11 +285,11 @@ function demoSong() {
     [72, 72, 79, 79, 81, 81, 79, 77, 77, 76, 76, 74, 74, 72],
     [69, 72, 76, 75, 76, 72, 69, 67, 69, 72, 71, 67, 64, 67, 69, 69],
   ]
-  const pitches = melodies[demo++ % 3]
+  const pitches = melodies[choice - 1]
   let t = 0
   const notes = pitches.map((p, i) => {
     const d =
-      demo % 3 === 2
+      choice === 2
         ? i % 7 === 6
           ? 2
           : 1
@@ -267,23 +303,41 @@ function demoSong() {
   switchTo(0)
 }
 $('demo').onclick = demoSong
+const chordWindow = 0.05
 function assign(t) {
   t.notes.sort((a, b) => a.t - b.t || b.p - a.p)
-  const count = labels === defaults ? labels.length - 1 : labels.length
-  let start = 0
-  for (let i = 0; i < t.notes.length; i++) {
-    const n = t.notes[i],
-      prev = t.notes[i - 1]
+  let step = 0,
+    previousEnd = 0
+  for (let i = 0; i < t.notes.length; ) {
+    const first = t.notes[i]
+    let end = i + 1
+    while (
+      end < t.notes.length &&
+      (t.notes[end].t - first.t) * seconds() <= chordWindow &&
+      t.notes[end].t < first.t + first.d
+    )
+      end++
+    const chord = t.notes.slice(i, end)
     if (
       t.mode === 1 &&
-      prev &&
-      (n.t - prev.t - prev.d >= 0.5 ||
-        Math.floor(n.t / 8) !== Math.floor(prev.t / 8))
+      i &&
+      (first.t - previousEnd >= 0.5 ||
+        Math.floor(first.t / 8) !== Math.floor(t.notes[i - 1].t / 8))
     )
-      start = i
-    n.s =
-      n.lyric ??
-      (t.mode === 2 ? Math.floor(n.seed * labels.length) : (i - start) % count)
+      step = 0
+    const auto =
+      t.mode === 2
+        ? Math.floor(first.seed * labels.length)
+        : step % syllableCount()
+    const lyric = chord.find((n) => n.lyric != null)?.lyric ?? auto
+    previousEnd = 0
+    for (const n of chord) {
+      n.s = lyric
+      n.group = i
+      previousEnd = Math.max(previousEnd, n.t + n.d)
+    }
+    step++
+    i = end
   }
 }
 function switchTo(i) {
@@ -333,11 +387,22 @@ $('mapping').onchange = (e) => {
   draw()
   refresh()
 }
+$('scream').onclick = () => {
+  if (!selected) {
+    status('Select a note, then click Scream to change its sound.')
+    return
+  }
+  $('syllable').value = labels.length - 1
+  $('syllable').dispatchEvent(new Event('change'))
+}
 $('syllable').onchange = (e) => {
   if (!selected) return
   remember()
-  if (e.target.value === '') delete selected.lyric
-  else selected.lyric = +e.target.value
+  for (const n of track().notes) {
+    if (n.group !== selected.group) continue
+    if (e.target.value === '') delete n.lyric
+    else n.lyric = +e.target.value
+  }
   draw()
   refresh()
   preview(selected)
@@ -372,16 +437,12 @@ function draw() {
   assign(t)
   $('syllable').disabled = !selected
   $('syllable').value = selected?.lyric ?? ''
+  $('scream').hidden = !hasScream || !!t.audio
+  $('scream').classList.toggle('on', selected?.s === labels.length - 1)
   if (length() * seconds() > 900) status('Maximum render length is 15 minutes')
   const bars = Math.max(6, Math.ceil(length() / 4) + 1)
   roll.style.width = 54 + bars * 4 * zoom + 'px'
-  roll.style.background =
-    'repeating-linear-gradient(90deg,#c5a7bf 0 1px,transparent 1px ' +
-    zoom +
-    'px),repeating-linear-gradient(90deg,#f0e4ee 0 1px,transparent 1px ' +
-    zoom / 4 +
-    'px)'
-  roll.style.backgroundPosition = '54px 0'
+  roll.style.setProperty('--beat', zoom + 'px')
   let html = '<div class="ruler"><b>BAR</b>'
   for (let i = 1; i <= bars; i++)
     html += '<span style="width:' + zoom * 4 + 'px">' + i + '</span>'
@@ -507,6 +568,13 @@ let ctx,
   offset = 0,
   started = 0,
   loop = true
+// Some browsers require a page gesture before accepting audio from a MIDI device.
+function unlockAudio() {
+  ctx ??= new AudioContext()
+  ctx.resume()
+  window.removeEventListener('pointerdown', unlockAudio)
+  window.removeEventListener('keydown', unlockAudio)
+}
 function sound(x, gain = 1) {
   ctx ??= new AudioContext()
   ctx.resume()
@@ -535,7 +603,10 @@ function preview(n) {
   src.start()
 }
 const active = new Map()
-let cursor = 0
+const liveChord = new Set()
+const liveChordMs = 100
+let cursor = -1,
+  onset = -Infinity
 function release(id) {
   active.get(id)?.release()
   active.delete(id)
@@ -547,9 +618,15 @@ function silence(prefix = '') {
     audition = null
   }
 }
-function live(id, p, v = 1) {
+function live(id, p, v = 1, now = performance.now()) {
   release(id)
-  const s = cursor++ % (labels === defaults ? labels.length - 1 : labels.length)
+  if (!active.size || now - onset > liveChordMs || liveChord.has(p)) {
+    liveChord.clear()
+    cursor = (cursor + 1) % syllableCount()
+    onset = now
+  }
+  liveChord.add(p)
+  const s = cursor
   const loop = {}
   const src = sound(sing(samples[s], p, 0.55, fx, loop), v)
   src.loop = true
@@ -567,10 +644,12 @@ function live(id, p, v = 1) {
 }
 function press(e, pitch) {
   e.target.setPointerCapture(e.pointerId)
-  live('pointer:' + e.pointerId, pitch)
+  live('pointer:' + e.pointerId, pitch, 1, e.timeStamp)
 }
-window.onpointerup = window.onpointercancel = window.onlostpointercapture =
-  (e) => release('pointer:' + e.pointerId)
+window.onpointerup =
+  window.onpointercancel =
+  window.onlostpointercapture =
+    (e) => release('pointer:' + e.pointerId)
 window.onkeyup = (e) => release(e.code)
 window.onblur = () => silence()
 function mix() {
@@ -723,33 +802,48 @@ window.onkeydown = (e) => {
   }
   if (['Backspace', 'Delete'].includes(e.key)) erase(selected)
   if (shortcuts.includes(e.key))
-    live(e.code, 12 * (octave + 1) + shortcuts.indexOf(e.key))
+    live(e.code, 12 * (octave + 1) + shortcuts.indexOf(e.key), 1, e.timeStamp)
 }
-$('midi').onclick = async () => {
+let midiAccess
+async function connectMidi(automatic = false) {
+  if ($('midi').disabled) return
+  $('midi').disabled = true
   try {
-    ctx ??= new AudioContext()
-    await ctx.resume()
-    const access = await navigator.requestMIDIAccess()
-    const connect = () => {
-      silence('midi:')
+    if (!automatic) {
+      ctx ??= new AudioContext()
+      await ctx.resume()
+    }
+    const access = (midiAccess ??= await navigator.requestMIDIAccess())
+    const connect = (event) => {
+      if (event?.port?.type === 'input' && event.port.state === 'disconnected')
+        silence('midi:' + event.port.id + ':')
       $('midi').textContent = access.inputs.size
         ? 'MIDI connected'
         : 'Waiting for MIDI'
       for (const input of access.inputs.values())
-        input.onmidimessage = ({ data: [cmd, p, v] }) => {
+        input.onmidimessage = ({ data: [cmd, p, v], timeStamp }) => {
           const channel = `midi:${input.id}:${cmd & 15}:`
           const type = cmd & 240
-          if (type === 144 && v) live(channel + p, p, v / 127)
+          if (type === 144 && v) live(channel + p, p, v / 127, timeStamp)
           else if (type === 128 || type === 144) release(channel + p)
           else if (type === 176 && (p === 120 || p === 123)) silence(channel)
         }
     }
+    if (automatic) {
+      window.addEventListener('pointerdown', unlockAudio)
+      window.addEventListener('keydown', unlockAudio)
+    }
     access.onstatechange = connect
     connect()
   } catch {
-    status('MIDI unavailable · Check browser permissions')
+    if (!automatic) status('MIDI unavailable · Check browser permissions')
+  } finally {
+    $('midi').disabled = false
   }
 }
+$('midi').onclick = () => connectMidi()
+if (navigator.requestMIDIAccess) connectMidi(true)
+
 function pick(accept, callback) {
   const input = $('file')
   input.value = ''

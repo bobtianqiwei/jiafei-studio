@@ -14,6 +14,20 @@ export async function decode(data) {
   return x
 }
 
+// Read the optional syllable index before decodeAudioData detaches the buffer.
+export function voiceIndex(buffer) {
+  const view = new DataView(buffer)
+  if (view.byteLength < 12 || view.getUint32(0) !== 0x52494646) return
+  for (let i = 12; i + 8 <= buffer.byteLength; ) {
+    const size = view.getUint32(i + 4, true)
+    if (view.getUint32(i) === 0x6a73796c) {
+      const bytes = new Uint8Array(buffer, i + 8, size)
+      return JSON.parse(new TextDecoder().decode(bytes))
+    }
+    i += 8 + size + (size % 2)
+  }
+}
+
 // Normalized autocorrelation with a small preference for the shortest matching period.
 function period(x, i) {
   let best = 0.52,
@@ -38,7 +52,7 @@ function period(x, i) {
   return lag
 }
 
-function slice(x) {
+export function slice(x) {
   const lags = [],
     marks = []
   let peak = 0.01
@@ -55,11 +69,13 @@ function slice(x) {
     i = center + lag
   }
   // Favor strong voiced frames late in the vowel, before the final consonant.
-  let sustain = 0, best = -1
+  let sustain = 0,
+    best = -1
   for (let i = 0; i < lags.length; i++) {
     const start = i * 220
     let energy = 0
-    for (let j = start; j < start + 220 && j < x.length; j++) energy += x[j] ** 2
+    for (let j = start; j < start + 220 && j < x.length; j++)
+      energy += x[j] ** 2
     const weight = 1 - Math.abs(start / x.length - 0.7)
     const score = energy * weight ** 3 * (lags[i] ? 1 : 0.05)
     if (score > best) {
@@ -139,7 +155,7 @@ export function sing(sample, pitch, seconds, fx, loop = null) {
     const length = held ? out.length - start : size
     // Play the attack once, repeat a vowel grain, then resume the original ending.
     const normal = Math.min(size, x.length)
-    const holdAt = sustain * normal / x.length
+    const holdAt = (sustain * normal) / x.length
     let m = 0
     for (let i = 0; i < length; ) {
       const time = Math.max(i - (length - normal), Math.min(i, holdAt))

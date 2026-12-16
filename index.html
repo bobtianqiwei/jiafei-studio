@@ -10,140 +10,138 @@
   </head>
   <body>
     <header>
-      <div class="brand">
-        <i data-lucide="audio-lines"></i>Jiafei Studio<span>✦</span>
-      </div>
-      <a
-        href="https://github.com/bobtianqiwei/jiafei-studio"
-        target="_blank"
-        aria-label="Source code"
-        ><i data-lucide="code-xml"></i
-      ></a>
-      <button id="voice">
-        <i data-lucide="mic"></i><span id="source">Voice</span
-        ><i data-lucide="chevron-down"></i>
-      </button>
-      <button class="dark" id="export">
-        <i data-lucide="download"></i>Export WAV
-      </button>
-    </header>
-    <main>
-      <section class="hero">
-        <div>
-          <h1>Turn everything into <em>Jiafei.</em></h1>
-          <button id="import" class="pink">
-            <i data-lucide="upload"></i>Import MIDI or audio
-          </button>
-          <button id="demo"><i data-lucide="shuffle"></i>Try a demo</button>
-        </div>
-        <svg viewBox="0 0 500 180" class="art" aria-hidden="true">
+      <h1>
+        <svg viewBox="0 -6 520 146" role="group" aria-label="Jiafei Studio">
           <defs>
-            <linearGradient id="metal" x2=".25" y2="1">
-              <stop stop-color="#4b184e" />
-              <stop offset=".14" stop-color="white" />
-              <stop offset=".28" stop-color="#f3b8ff" />
-              <stop offset=".43" stop-color="#78207a" />
-              <stop offset=".51" stop-color="#330834" />
-              <stop offset=".58" stop-color="#fff" />
-              <stop offset=".7" stop-color="#f5aaff" />
-              <stop offset="1" stop-color="#480341" />
+            <linearGradient id="candy" x2="0" y2="1">
+              <stop stop-color="#ffbff9" />
+              <stop offset=".44" stop-color="#ff48bd" />
+              <stop offset=".56" stop-color="#ee0084" />
+              <stop offset=".78" stop-color="#ff299a" />
+              <stop offset="1" stop-color="#930269" />
             </linearGradient>
-            <radialGradient id="ball" cx=".32" cy=".23" r=".8">
-              <stop stop-color="white" />
-              <stop offset=".22" stop-color="#ff9adb" />
-              <stop offset=".58" stop-color="#ff1592" />
-              <stop offset=".86" stop-color="#98004c" />
-              <stop offset="1" stop-color="#fa56bf" />
+            <radialGradient id="orb" cx=".54" cy=".78" r=".8">
+              <stop stop-color="#acffff" />
+              <stop offset=".35" stop-color="#20f9ff" />
+              <stop offset=".7" stop-color="#0487e4" />
+              <stop offset="1" stop-color="#144795" />
             </radialGradient>
-            <pattern
-              id="mesh"
-              width="6"
-              height="6"
-              patternUnits="userSpaceOnUse"
+            <linearGradient id="glint" x2="0" y2="1">
+              <stop stop-color="white" />
+              <stop offset="1" stop-color="white" stop-opacity=".08" />
+            </linearGradient>
+            <text
+              id="name"
+              x="102"
+              y="90"
+              textLength="384"
+              lengthAdjust="spacingAndGlyphs"
             >
-              <circle r="2.1" cx="3" cy="3" fill="#380027" opacity=".65" />
-            </pattern>
+              Jiafei Studio
+            </text>
             <path
-              id="star"
-              d="M0 -30Q4 -4 23 0Q4 4 0 30Q-4 4 -23 0Q-4 -4 0 -30"
-              stroke="#340821"
-              stroke-width="2"
+              id="flare"
+              d="M0-22Q2-2 17 0Q2 2 0 22Q-2 2-17 0Q-2-2 0-22"
+              fill="white"
             />
           </defs>
-          <g
-            transform="translate(290 94) rotate(-16)"
-            stroke="#36062c"
-            stroke-width="2"
-          >
-            <circle r="106" fill="url(#metal)" />
-            <circle r="101" fill="#ffc4fc" />
-            <g id="disc"></g>
-            <circle r="96" fill="none" stroke="white" />
-            <circle r="38" fill="#ff2696" />
-            <circle r="18" fill="#fff1fa" />
-          </g>
-          <g
-            transform="translate(179 57) rotate(35)"
-            stroke="#36062c"
-            stroke-width="3"
-          >
+          <g transform="rotate(-3 250 72)">
+            <path d="M64 108Q186 132 480 76Q243 146 64 108" fill="#fff" />
+            <circle
+              cx="61"
+              cy="63"
+              r="49"
+              fill="url(#orb)"
+              stroke="white"
+              stroke-width="3"
+            />
             <path
-              d="M170 0Q225 -3 220 50T350 22"
+              d="M6 89Q-8 114 82 77Q144 50 122 43"
               fill="none"
-              stroke-width="7"
+              stroke="#fff"
+              stroke-width="4"
             />
-            <rect
-              x="155"
-              y="-11"
-              width="25"
-              height="22"
-              rx="6"
-              fill="url(#metal)"
+            <path
+              d="M45 82V40L85 30V71M45 50L85 40"
+              stroke="#043879"
+              stroke-width="8"
+              fill="none"
             />
-            <path d="M14 -30L163 -15Q170 0 163 15L14 30Z" fill="url(#metal)" />
-            <path d="M60 -25L73 -24V24L60 25Z" fill="#ff258b" />
-            <circle r="52" fill="url(#ball)" />
-            <circle r="51" fill="url(#mesh)" />
-            <rect
-              x="-7"
-              y="-54"
-              width="14"
-              height="108"
-              rx="6"
-              fill="url(#metal)"
-            />
+            <g fill="white" stroke="white" transform="translate(-1 -2)">
+              <path
+                d="M45 82V40L85 30V71M45 50L85 40"
+                stroke-width="7"
+                fill="none"
+              />
+              <ellipse cx="36" cy="83" rx="12" ry="9" />
+              <ellipse cx="76" cy="72" rx="12" ry="9" />
+            </g>
+            <ellipse cx="58" cy="43" rx="38" ry="23" fill="url(#glint)" />
+            <g stroke-linejoin="round">
+              <use href="#name" y="3" stroke="#8a1669" stroke-width="11" />
+              <use href="#name" stroke="white" stroke-width="10" />
+              <use
+                href="#name"
+                stroke="#a80b65"
+                stroke-width="2"
+                fill="url(#candy)"
+              />
+            </g>
+            <use href="#flare" x="30" y="26" />
+            <use href="#flare" x="481" y="30" />
+            <use href="#flare" transform="translate(503 53) scale(.46)" />
+            <use href="#flare" transform="translate(276 91) scale(.55)" />
+            <a
+              href="https://github.com/bobtianqiwei/jiafei-studio"
+              target="_blank"
+              rel="noopener"
+            >
+              <text
+                x="120"
+                y="119"
+                textLength="354"
+                lengthAdjust="spacingAndGlyphs"
+              >
+                github.com/bobtianqiwei/jiafei-studio
+              </text>
+            </a>
           </g>
-          <use href="#star" x="108" y="119" fill="#fffa77" />
-          <use href="#star" x="414" y="56" fill="#fffa77" />
-          <use
-            href="#star"
-            transform="translate(221 32) scale(.7)"
-            fill="white"
-          />
-          <use
-            href="#star"
-            transform="translate(372 128) scale(.54)"
-            fill="white"
-          />
-          <use
-            href="#star"
-            transform="translate(66 46) scale(.48)"
-            fill="#ff238b"
-          />
         </svg>
-      </section>
+      </h1>
+    </header>
+    <main>
+      <nav>
+        <button id="import" class="pink">
+          <i data-lucide="upload"></i>Import MIDI or audio
+        </button>
+        <button id="demo"><i data-lucide="shuffle"></i>Try a demo</button>
+        <span class="grow"></span>
+        <button id="voice">
+          <i data-lucide="mic"></i><span id="source">Voice</span
+          ><i data-lucide="chevron-down"></i>
+        </button>
+        <button id="export"><i data-lucide="download"></i>Export WAV</button>
+      </nav>
       <div class="layout">
         <section class="editor">
-          <div class="bar">
+          <div class="bar transport">
             <button id="play" class="pink" aria-label="Play">
               <i data-lucide="play"></i>
             </button>
             <button id="stop" title="Stop"><i data-lucide="square"></i></button>
-            <time>00:00.0</time
-            ><label
-              ><input id="tempo" type="number" min="40" max="250" value="132" />
-              BPM</label
-            >
+            <div class="lcd">
+              <time>00:00.0</time
+              ><label
+                ><input
+                  id="tempo"
+                  type="number"
+                  min="40"
+                  max="250"
+                  value="132"
+                />
+                BPM</label
+              >
+            </div>
             <button id="loop" class="on" title="Loop">
               <i data-lucide="repeat"></i>
             </button>
@@ -174,6 +172,9 @@
               <option>Random</option>
             </select>
             <select id="syllable" title="Selected syllable"></select>
+            <button id="scream" title="Apply scream to the selected note">
+              <i data-lucide="audio-lines"></i>Scream
+            </button>
           </div>
           <div id="scroll"><div id="roll"></div></div>
           <div class="foot">

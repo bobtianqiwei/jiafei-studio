@@ -24,7 +24,7 @@ python3.11 -m venv .venv
 
 ### Local vocal stem
 
-To use the matching 48 kHz studio export for the 20 verse syllables, save the original Demucs bank as `previews/voice-original.wav` first. The following command creates `public/voice.wav` with the new verse and the original scream. The cuts match this specific export. Both recordings stay local.
+Save the original Demucs bank as `previews/voice-original.wav` first. The command below combines its scream with the matching 48 kHz studio export. If `previews/voice-cuts.tsv` exists, each row gives a syllable label and its start and end in seconds. The script packs the samples in row order and embeds their labels and lengths in the WAV. Without this private timing file it prepares the original 20-syllable verse. Both recordings stay local.
 
 ```sh
 .venv/bin/python -m pip install scipy
@@ -33,8 +33,10 @@ To use the matching 48 kHz studio export for the 20 verse syllables, save the or
 
 ## Play and edit
 
+- The default demo uses the opening of the Goldberg Aria. The app tries to connect to Web MIDI on startup. If the browser blocks audio, click inside the page.
+- A chord advances the lyrics once. In live play, different keys pressed within 100 ms of the first key share a syllable while held together. In the piano roll, overlapping notes within 50 ms on the same track share a syllable. Editing the syllable applies to the entire chord.
 - Space plays or pauses. Click the ruler to seek. Use the piano, computer keys starting at A, or Web MIDI in a supported browser on localhost or HTTPS. Hold a key to sustain the vowel and release it to fade out. Long notes in the piano roll and WAV export keep the original syllable ending.
-- Click a blank cell to draw. Drag a note to move it or its right edge to resize. Right-click or press Delete to remove it. Select a note and choose a syllable to override the sequence. Ah triggers the scream in the reference bank.
+- Click a blank cell to draw. Drag a note to move it or its right edge to resize. Right-click or press Delete to remove it. Select a note and choose a syllable to override the sequence. Click Scream to assign the original scream to the selected note in the reference bank.
 - By phrase restarts the sequence after half a beat of silence or at a new eight-beat group. Random can also pick the scream.
 - The track selector switches between voices and audio. Plus adds a voice and minus removes the current track. Undo restores edits. Backing audio starts at zero and stays at its original speed.
 - MIDI preserves timing in seconds, including tempo changes, and skips percussion. The highest average part starts solo. Unmute other tracks as needed. For songs the app picks a prominent note at each onset and keeps the original mix muted. Dense arrangements can produce wrong notes. Use a separate instrumental for clean backing.
