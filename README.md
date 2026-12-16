@@ -1,0 +1,44 @@
+# Jiafei Studio
+
+Turn everything into Jiafei.
+
+Jiafei Studio is a browser sampler and piano roll. Import a MIDI file or song, map the melody to syllables, and export a mono 22.05 kHz WAV. The browser processes your files locally. Reloading clears your session.
+
+## Run
+
+Use Node.js 22. Run `npm ci`, then `npm run dev`. With the server running and Chrome installed, run `npm test` in another terminal. Run `npm run build` for a static site in `dist`.
+
+## Voice bank
+
+The reference is a short [Ye Hua Xiang edit on Myinstants](https://www.myinstants.com/en/instant/jiafei-ye-hua-xiang-35735/). It contains part of the verse, an edited ending and a scream. The recording and stems are excluded from Git. Use material you have permission to process and share.
+
+* Without a local bank the app uses synthetic vowels. Click **Synth voice** to load a vocal. The exact reference MP3 is recognized by its SHA-256 digest and gets timed cuts. This option retains the backing.
+* For a cleaner local default, use Python 3.11 and the commands below with that reference clip. The first run downloads the Demucs model. Reload the app when it finishes.
+* For any other recording, supply a different output path as the second argument. Open the voice bank, enter space-separated syllable labels and load the trimmed vocal. The slicer searches for low energy near each expected boundary. Long pauses and uneven delivery reduce accuracy.
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/python -m pip install demucs==4.1.0 torch==2.5.1 torchaudio==2.5.1 soundfile imageio-ffmpeg 'numpy<2'
+.venv/bin/python separate.py jiafei-ye-hua-xiang.mp3
+```
+
+## Play and edit
+
+- Space plays or pauses. Click the ruler to seek. Use the piano, computer keys starting at A, or Web MIDI in a supported browser on localhost or HTTPS. Live keys trigger short samples.
+- Click a blank cell to draw. Drag a note to move it or its right edge to resize. Right-click or press Delete to remove it. Select a note and choose a syllable to override the sequence. Ah triggers the scream in the reference bank.
+- By phrase restarts the sequence after half a beat of silence or at a new eight-beat group. Random can also pick the scream.
+- The track selector switches between voices and audio. Plus adds a voice and minus removes the current track. Undo restores edits. Backing audio starts at zero and stays at its original speed.
+- MIDI preserves timing in seconds, including tempo changes, and skips percussion. The highest average part starts solo. Unmute other tracks as needed. For songs the app picks a prominent note at each onset and keeps the original mix muted. Dense arrangements can produce wrong notes. Use a separate instrumental for clean backing.
+- Chaos Engine affects all vocal tracks. Surprise me randomizes all five effects and plays the result. Rendering happens in memory. Long songs and large chords can stall playback. The render limit is 15 minutes.
+
+## Implementation
+
+[Demucs](https://github.com/adefossez/demucs) prepares the optional stem. [Basic Pitch](https://github.com/spotify/basic-pitch-ts) runs in a worker. [Tone.js MIDI](https://github.com/Tonejs/Midi) reads scores. The voice engine estimates periods by normalized autocorrelation and overlap-adds pitch-synchronous grains. Grain spacing controls the note and vibrato. Reading each grain at a different speed approximates formant shifts. Unvoiced sounds and extreme shifts can buzz.
+
+The sampler draws on the workflows of [auto-YTPMV](https://github.com/Jzurcc/auto-YTPMV) and [SlowSampler2](https://github.com/chsh2/SlowSampler2). I considered [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch), [SoundTouchJS](https://github.com/cutterbl/SoundTouchJS) and [PyWORLD](https://github.com/JeremyCCHsu/Python-Wrapper-for-World-Vocoder). A small JavaScript renderer lets the keyboard, transport and exporter share one implementation with direct control over each syllable.
+
+## GitHub Pages
+
+Choose GitHub Actions as the Pages source and run **Publish Jiafei Studio** manually. The workflow uses a clean checkout and rejects a bundled voice.wav. A local build copies everything in public, including any private voice.wav. Keep that build private.
+
+The original code is MIT licensed. Recordings, models and third-party libraries retain their own terms.

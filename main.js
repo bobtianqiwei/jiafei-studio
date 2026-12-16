@@ -1,0 +1,828 @@
+// main.js developed by Bob Tianqi Wei
+import {
+  createIcons,
+  AudioLines,
+  CodeXml,
+  Mic,
+  ChevronDown,
+  Download,
+  Upload,
+  Shuffle,
+  Play,
+  Pause,
+  Square,
+  Repeat,
+  Undo2,
+  ZoomOut,
+  ZoomIn,
+  Plus,
+  Volume2,
+  Music2,
+  Zap,
+  RotateCcw,
+  Dices,
+  Piano,
+  Cable,
+} from 'lucide'
+import {
+  outputToNotesPoly,
+  noteFramesToTime,
+} from '@spotify/basic-pitch/esm/toMidi.js'
+import { Midi } from '@tonejs/midi'
+import { rate, decode, bank, synth, sing, wav } from './audio.js'
+
+const $ = (id) => document.getElementById(id)
+const status = (s) => ($('status').textContent = s)
+const icons = () =>
+  createIcons({
+    icons: {
+      AudioLines,
+      CodeXml,
+      Mic,
+      ChevronDown,
+      Download,
+      Upload,
+      Shuffle,
+      Play,
+      Pause,
+      Square,
+      Repeat,
+      Undo2,
+      ZoomOut,
+      ZoomIn,
+      Plus,
+      Volume2,
+      Music2,
+      Zap,
+      RotateCcw,
+      Dices,
+      Piano,
+      Cable,
+    },
+  })
+icons()
+for (let i = 0; i < 360; i++) {
+  $('disc').insertAdjacentHTML(
+    'beforeend',
+    '<path transform="rotate(' +
+      i +
+      ')" d="M0 -99L1.9 -99L0 0Z" stroke="none" fill="hsl(' +
+      i * 3 +
+      ',90%,' +
+      (77 + 18 * Math.sin(i * 0.12)) +
+      '%)"/>',
+  )
+}
+const defaults =
+  'Mei Ci Dou Xiang Zhuang Zuo Hen Jue Jiang Dan Shi Jian Mian Zi Ji Que Jiao Xie Tou Xiang Ah'.split(
+    ' ',
+  )
+let labels = defaults,
+  samples = synth('eioaaoueaaiiaiiuoioaa'.split(''))
+function setVoice(list, data, name) {
+  stop()
+  labels = list
+  samples = data
+  $('source').textContent = name
+  $('lyrics').value = labels.join(' ')
+  $('syllable').replaceChildren(
+    new Option('Auto', ''),
+    ...labels.map((s, i) => new Option(s, i)),
+  )
+  for (const t of tracks) for (const n of t.notes) delete n.lyric
+  history.length = 0
+  draw()
+}
+function jiafei(x) {
+  const edges = [
+    1.31, 1.67, 1.97, 2.21, 2.75, 3.4, 4.21, 4.69, 5.06, 5.4, 5.86, 6.13, 6.36,
+    6.57, 6.82, 7.04, 7.26, 7.47, 7.72, 8.02, 8.37, 9.08, 9.59, 10.28,
+  ]
+  const data = bank(
+    x.subarray(0, Math.round(rate * 10.28)),
+    edges.length,
+    edges.slice(0, -1),
+  )
+  const voice = data.filter((_, i) => ![0, 6, 20, 21].includes(i))
+  voice.push(...bank(x.slice(0.38 * rate, 0.98 * rate), 1))
+  setVoice(defaults, voice, 'Ye Hua Xiang')
+  status('Click to draw · Drag to move · Right-click to delete')
+}
+async function loadDefault() {
+  try {
+    const res = await fetch('./voice.wav')
+    if (!res.ok) throw Error()
+    jiafei(await decode(await res.arrayBuffer()))
+  } catch {
+    setVoice(defaults, synth('eioaaoueaaiiaiiuoioaa'.split('')), 'Synth voice')
+    status('Synth preview · Load a vocal in Voice bank')
+  }
+}
+$('voice').onclick = () => document.querySelector('dialog').showModal()
+$('restore').onclick = () => {
+  document.querySelector('dialog').close()
+  loadDefault()
+}
+$('clip').onclick = () =>
+  pick('audio/*', async (f) => {
+    const list = $('lyrics').value.trim().split(/\s+/)
+    if (!list[0]) throw Error('Enter syllables first')
+    const data = await f.arrayBuffer()
+    const digest = await crypto.subtle.digest('SHA-256', data.slice(0))
+    const hash = Array.from(new Uint8Array(digest), (v) =>
+      v.toString(16).padStart(2, '0'),
+    ).join('')
+    const x = await decode(data)
+    if (
+      hash ===
+      '9681b40bb361fbd594c83aebaca397c8bd966fc8869d971c35ec8591161f6958'
+    ) {
+      jiafei(x)
+      $('source').textContent = 'Ye Hua Xiang · Mix'
+      return
+    }
+    if (f.name === 'voice.wav' && Math.abs(x.length / rate - 14.535) < 0.1)
+      return jiafei(x)
+    setVoice(list, bank(x, list.length), 'Custom vocal')
+    status('Vocal loaded')
+  })
+const fx = {}
+const settings = [
+  ['robot', 'Robot pitch', 0, 100, 88, '%'],
+  ['formant', 'Formant', -12, 12, 2, ' st'],
+  ['repeat', 'Stutter', 0, 7, 0, '×'],
+  ['vibrato', 'Vibrato', 0, 100, 12, '%'],
+  ['drive', 'Distortion', 0, 100, 8, '%'],
+]
+for (const [id, title, min, max, value, unit] of settings) {
+  const row = document.createElement('div')
+  row.className = 'effect'
+  row.innerHTML =
+    '<span>' +
+    title +
+    '</span><output></output><input type="range" aria-label="' +
+    title +
+    '" min="' +
+    min +
+    '" max="' +
+    max +
+    '" value="' +
+    value +
+    '">'
+  $('sliders').append(row)
+  const input = row.lastChild
+  input.oninput = () => {
+    fx[id] = +input.value
+    input.style.setProperty('--v', (100 * (fx[id] - min)) / (max - min) + '%')
+    row.querySelector('output').textContent =
+      fx[id] + Number(id === 'repeat') + unit
+  }
+  input.oninput()
+  input.onchange = refresh
+}
+function preset(random) {
+  document.querySelectorAll('.effect input').forEach((input, i) => {
+    const [, , min, max, value] = settings[i]
+    input.value = random ? Math.round(min + Math.random() * (max - min)) : value
+    input.oninput()
+  })
+  refresh()
+}
+$('reset').onclick = () => preset(false)
+$('random').onclick = () => {
+  preset(true)
+  if (!player) play()
+}
+
+let tracks = [],
+  index = 0,
+  selected,
+  zoom = 78,
+  demo = 0
+const history = []
+const track = () => tracks[index]
+const vocal = (name, notes = []) => ({ name, notes, level: 0.8, mode: 0 })
+const note = (t, p, d) => ({ t, p, d, seed: Math.random() })
+const tempo = () => Math.min(250, Math.max(40, +$('tempo').value || 132))
+const seconds = () => 60 / tempo()
+function remember() {
+  history.push({
+    tracks: tracks.map((t) => ({
+      ...t,
+      notes: t.notes.map((n) => ({ ...n })),
+    })),
+    index,
+    bpm: tempo(),
+  })
+  if (history.length > 30) history.shift()
+}
+$('undo').onclick = () => {
+  if (!history.length) return
+  stop()
+  const state = history.pop()
+  $('tempo').value = state.bpm
+  tracks = state.tracks
+  switchTo(state.index)
+  refresh()
+}
+function demoSong() {
+  if (tracks.length) {
+    remember()
+    stop()
+  }
+  const melodies = [
+    [
+      64, 67, 69, 72, 71, 69, 67, 64, 62, 64, 67, 69, 67, 64, 62, 60, 64, 67,
+      72, 74, 72, 69, 67, 64,
+    ],
+    [72, 72, 79, 79, 81, 81, 79, 77, 77, 76, 76, 74, 74, 72],
+    [69, 72, 76, 75, 76, 72, 69, 67, 69, 72, 71, 67, 64, 67, 69, 69],
+  ]
+  const pitches = melodies[demo++ % 3]
+  let t = 0
+  const notes = pitches.map((p, i) => {
+    const d =
+      demo % 3 === 2
+        ? i % 7 === 6
+          ? 2
+          : 1
+        : [0.5, 0.5, 1, 0.5, 0.5, 1, 1, 1][i % 8]
+    const n = note(t, p, d)
+    t += d
+    return n
+  })
+  tracks = [vocal('Jiafei', notes)]
+  $('tempo').value = 132
+  switchTo(0)
+}
+$('demo').onclick = demoSong
+function assign(t) {
+  t.notes.sort((a, b) => a.t - b.t || b.p - a.p)
+  const count = labels === defaults ? labels.length - 1 : labels.length
+  let start = 0
+  for (let i = 0; i < t.notes.length; i++) {
+    const n = t.notes[i],
+      prev = t.notes[i - 1]
+    if (
+      t.mode === 1 &&
+      prev &&
+      (n.t - prev.t - prev.d >= 0.5 ||
+        Math.floor(n.t / 8) !== Math.floor(prev.t / 8))
+    )
+      start = i
+    n.s =
+      n.lyric ??
+      (t.mode === 2 ? Math.floor(n.seed * labels.length) : (i - start) % count)
+  }
+}
+function switchTo(i) {
+  index = i
+  selected = null
+  $('track').replaceChildren(...tracks.map((t, i) => new Option(t.name, i)))
+  $('track').value = i
+  $('mapping').selectedIndex = track().mode
+  $('mapping').disabled = !!track().audio
+  $('gain').value = track().level * 100
+  $('gain').oninput()
+  $('mute').classList.toggle('on', !!track().mute)
+  draw()
+  $('scroll').scrollLeft = 0
+  const pitches = track().notes.map((n) => n.p)
+  $('scroll').scrollTop =
+    (high -
+      (pitches.length ? pitches.reduce((a, b) => a + b) / pitches.length : 66) -
+      5) *
+    22
+}
+$('track').onchange = (e) => switchTo(+e.target.value)
+$('remove').onclick = () => {
+  remember()
+  tracks.splice(index, 1)
+  if (!tracks.length) tracks.push(vocal('Jiafei'))
+  switchTo(Math.max(0, index - 1))
+  refresh()
+}
+$('add').onclick = () => {
+  remember()
+  switchTo(tracks.push(vocal('Voice ' + (tracks.length + 1))) - 1)
+}
+$('gain').oninput = () => {
+  track().level = $('gain').value / 100
+  $('gain').style.setProperty('--v', $('gain').value + '%')
+}
+$('gain').onchange = refresh
+$('mute').onclick = () => {
+  track().mute = !track().mute
+  $('mute').classList.toggle('on', track().mute)
+  refresh()
+}
+$('mapping').onchange = (e) => {
+  remember()
+  track().mode = e.target.selectedIndex
+  draw()
+  refresh()
+}
+$('syllable').onchange = (e) => {
+  if (!selected) return
+  remember()
+  if (e.target.value === '') delete selected.lyric
+  else selected.lyric = +e.target.value
+  draw()
+  refresh()
+  preview(selected)
+}
+$('tempo').onchange = () => {
+  $('tempo').value = tempo()
+  draw()
+  refresh()
+}
+$('minus').onclick = () => {
+  zoom = Math.max(24, zoom - 18)
+  draw()
+}
+$('plus').onclick = () => {
+  zoom = Math.min(180, zoom + 18)
+  draw()
+}
+const high = 108,
+  low = 21
+const names = 'C C# D D# E F F# G G# A A# B'.split(' ')
+const roll = $('roll')
+function length() {
+  let beats = 0
+  for (const t of tracks) {
+    if (t.audio) beats = Math.max(beats, t.audio.length / rate / seconds())
+    for (const n of t.notes) beats = Math.max(beats, n.t + n.d)
+  }
+  return Math.max(1, Math.ceil(beats * 1000) / 1000)
+}
+function draw() {
+  const t = track()
+  assign(t)
+  $('syllable').disabled = !selected
+  $('syllable').value = selected?.lyric ?? ''
+  if (length() * seconds() > 900) status('Maximum render length is 15 minutes')
+  const bars = Math.max(6, Math.ceil(length() / 4) + 1)
+  roll.style.width = 54 + bars * 4 * zoom + 'px'
+  roll.style.background =
+    'repeating-linear-gradient(90deg,#c5a7bf 0 1px,transparent 1px ' +
+    zoom +
+    'px),repeating-linear-gradient(90deg,#f0e4ee 0 1px,transparent 1px ' +
+    zoom / 4 +
+    'px)'
+  roll.style.backgroundPosition = '54px 0'
+  let html = '<div class="ruler"><b>BAR</b>'
+  for (let i = 1; i <= bars; i++)
+    html += '<span style="width:' + zoom * 4 + 'px">' + i + '</span>'
+  html += '</div>'
+  for (let p = high; p >= low; p--) {
+    const name = names[p % 12]
+    html +=
+      '<div class="row ' +
+      (name.includes('#') ? 'black' : '') +
+      '"><b data-p="' +
+      p +
+      '">' +
+      name +
+      (Math.floor(p / 12) - 1) +
+      '</b></div>'
+  }
+  roll.innerHTML = html + '<div id="head"></div>'
+  for (const n of t.notes) {
+    const el = document.createElement('div')
+    el.className = 'note' + (n === selected ? ' active' : '')
+    el.note = n
+    el.textContent = labels[n.s]
+    el.append(document.createElement('i'))
+    position(el, n)
+    roll.append(el)
+  }
+  if (t.audio) {
+    const c = document.createElement('canvas')
+    c.width = Math.min(
+      8000,
+      Math.round((t.audio.length / rate / seconds()) * zoom),
+    )
+    c.height = 140
+    c.style.cssText =
+      'position:absolute;top:' +
+      (high - 68) * 22 +
+      'px;left:54px;width:' +
+      (t.audio.length / rate / seconds()) * zoom +
+      'px'
+    const g = c.getContext('2d')
+    g.fillStyle = '#ec3892'
+    for (let i = 0; i < c.width; i++) {
+      let a = 0
+      for (
+        let j = Math.floor((i * t.audio.length) / c.width);
+        j < ((i + 1) * t.audio.length) / c.width;
+        j += 5
+      )
+        a = Math.max(a, Math.abs(t.audio[j]))
+      g.fillRect(i, 70 - a * 70, 1, 140 * a)
+    }
+    roll.append(c)
+  }
+  clock()
+}
+function position(el, n) {
+  el.style.cssText =
+    'left:' +
+    (54 + n.t * zoom) +
+    'px;top:' +
+    (high - n.p + 1) * 22 +
+    'px;width:' +
+    Math.max(7, n.d * zoom - 1) +
+    'px'
+}
+function erase(n) {
+  if (!n) return
+  remember()
+  track().notes.splice(track().notes.indexOf(n), 1)
+  selected = null
+  draw()
+  refresh()
+}
+roll.oncontextmenu = (e) => {
+  e.preventDefault()
+  erase(e.target.closest('.note')?.note)
+}
+roll.onpointerdown = (e) => {
+  if (e.button !== 0) return
+  const rect = roll.getBoundingClientRect()
+  const beat = Math.max(
+    0,
+    Math.round(((e.clientX - rect.left - 54) / zoom) * 4) / 4,
+  )
+  if (e.target.closest('.ruler')) {
+    seek(beat * seconds())
+    return
+  }
+  if (e.target.dataset.p) {
+    live(+e.target.dataset.p)
+    return
+  }
+  if (track().audio) return
+  remember()
+  const el = e.target.closest('.note')
+  const pitch = high + 1 - Math.floor((e.clientY - rect.top) / 22)
+  selected = el?.note || note(beat, Math.max(low, Math.min(high, pitch)), 0.5)
+  if (!el) track().notes.push(selected)
+  const { p, t, d } = selected
+  roll.setPointerCapture(e.pointerId)
+  roll.onpointermove = (ev) => {
+    const dx = Math.round(((ev.clientX - e.clientX) * 4) / zoom) / 4
+    if (!el || e.target.tagName === 'I') selected.d = Math.max(0.25, d + dx)
+    else {
+      selected.t = Math.max(0, t + dx)
+      selected.p = Math.min(
+        high,
+        Math.max(low, p - Math.round((ev.clientY - e.clientY) / 22)),
+      )
+    }
+    if (el) position(el, selected)
+  }
+  roll.onpointerup = roll.onpointercancel = () => {
+    roll.onpointermove = roll.onpointerup = roll.onpointercancel = null
+    draw()
+    refresh()
+    if (!player) preview(selected)
+  }
+}
+
+let ctx,
+  player,
+  offset = 0,
+  started = 0,
+  loop = true
+function sound(x, gain = 1) {
+  ctx ??= new AudioContext()
+  ctx.resume()
+  const src = ctx.createBufferSource(),
+    volume = ctx.createGain()
+  src.buffer = ctx.createBuffer(1, x.length, rate)
+  src.buffer.copyToChannel(x, 0)
+  volume.gain.value = gain
+  src.connect(volume).connect(ctx.destination)
+  return src
+}
+function preview(n) {
+  const src = sound(
+    sing(samples[n.s], n.p, Math.min(0.8, n.d * seconds()), fx),
+    0.75,
+  )
+  src.start()
+  return src
+}
+let cursor = 0
+function live(p, v = 1) {
+  const s = cursor++ % (labels === defaults ? labels.length - 1 : labels.length)
+  const src = sound(sing(samples[s], p, 0.55, fx), v)
+  src.start()
+  const key = $('keys').querySelector('[data-p="' + p + '"]')
+  key?.classList.add('held')
+  src.onended = () => key?.classList.remove('held')
+  return src
+}
+function mix() {
+  const duration = length() * seconds()
+  if (duration > 900) throw Error('Maximum render length is 15 minutes')
+  const x = new Float32Array(Math.ceil(duration * rate))
+  for (const t of tracks) {
+    if (t.mute) continue
+    assign(t)
+    if (t.audio) {
+      for (let i = 0; i < t.audio.length; i++) x[i] += t.audio[i] * t.level
+    }
+    for (const n of t.notes) {
+      const start = Math.round(n.t * seconds() * rate)
+      const y = sing(samples[n.s], n.p, n.d * seconds(), fx)
+      for (let i = 0; i < y.length; i++)
+        x[start + i] += y[i] * t.level * (n.v ?? 1)
+    }
+  }
+  let peak = 1
+  for (const a of x) peak = Math.max(peak, Math.abs(a))
+  for (let i = 0; i < x.length; i++) x[i] /= peak
+  return x
+}
+function now() {
+  return player ? (ctx.currentTime - started) % player.buffer.duration : offset
+}
+function clock() {
+  const s = now(),
+    pad = (v) => String(Math.floor(v)).padStart(2, '0')
+  document.querySelector('time').textContent =
+    pad(s / 60) + ':' + pad(s % 60) + '.' + (Math.floor(s * 10) % 10)
+  const left = (s / seconds()) * zoom
+  $('head').style.left = 54 + left + 'px'
+  const box = $('scroll')
+  if (
+    player &&
+    (left < box.scrollLeft || left > box.scrollLeft + box.clientWidth - 65)
+  )
+    box.scrollLeft = left
+}
+let animation
+function animate() {
+  cancelAnimationFrame(animation)
+  if (player) {
+    clock()
+    animation = requestAnimationFrame(animate)
+  }
+}
+function stop(s = 0) {
+  if (player) {
+    player.onended = null
+    player.stop()
+    player = null
+  }
+  offset = s
+  $('play').innerHTML = '<i data-lucide="play"></i>'
+  icons()
+  clock()
+}
+function play() {
+  try {
+    player = sound(mix())
+    player.loop = loop
+    player.onended = () => stop()
+    offset %= player.buffer.duration
+    started = ctx.currentTime - offset
+    player.start(0, offset)
+    $('play').innerHTML = '<i data-lucide="pause"></i>'
+    icons()
+    animate()
+  } catch (e) {
+    status(e.message)
+  }
+}
+function seek(s) {
+  const running = !!player
+  stop(s)
+  if (running) play()
+}
+function refresh() {
+  if (player) seek(now())
+}
+$('play').onclick = () => (player ? stop(now()) : play())
+$('stop').onclick = () => {
+  stop()
+  $('scroll').scrollLeft = 0
+}
+$('loop').onclick = () => {
+  loop = !loop
+  $('loop').classList.toggle('on', loop)
+  if (player) player.loop = loop
+}
+$('export').onclick = () => {
+  try {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(wav(mix()))
+    a.download = 'Jiafei Studio.wav'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+  } catch (e) {
+    status(e.message)
+  }
+}
+let octave = 4
+const shortcuts = 'awsedftgyhujkolp'
+function keys() {
+  const count = innerWidth < 650 ? 9 : 17
+  $('keys').replaceChildren()
+  for (let i = 0, w = 0; w < count; i++) {
+    const p = 12 * (octave + 1) + i,
+      b = document.createElement('button')
+    b.dataset.p = p
+    b.textContent = shortcuts[i]?.toUpperCase() || ''
+    if (names[p % 12].includes('#')) {
+      b.className = 'sharp'
+      b.style.left = ((w - 0.32) * 100) / count + '%'
+      b.style.width = 64 / count + '%'
+    } else w++
+    b.onpointerdown = () => live(p)
+    $('keys').append(b)
+  }
+  $('oct').textContent = 'Octave ' + octave
+}
+$('down').onclick = () => {
+  octave = Math.max(1, octave - 1)
+  keys()
+}
+$('up').onclick = () => {
+  octave = Math.min(6, octave + 1)
+  keys()
+}
+window.onresize = keys
+window.onkeydown = (e) => {
+  if (
+    e.repeat ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.target.matches('input,select') ||
+    document.querySelector('dialog').open
+  )
+    return
+  if (e.code === 'Space') {
+    e.preventDefault()
+    $('play').click()
+  }
+  if (['Backspace', 'Delete'].includes(e.key)) erase(selected)
+  if (shortcuts.includes(e.key))
+    live(12 * (octave + 1) + shortcuts.indexOf(e.key))
+}
+$('midi').onclick = async () => {
+  try {
+    ctx ??= new AudioContext()
+    await ctx.resume()
+    const access = await navigator.requestMIDIAccess()
+    const active = new Map()
+    const connect = () => {
+      $('midi').textContent = access.inputs.size
+        ? 'MIDI connected'
+        : 'Waiting for MIDI'
+      for (const input of access.inputs.values())
+        input.onmidimessage = ({ data: [cmd, p, v] }) => {
+          const key = (cmd & 15) * 128 + p
+          if ((cmd & 240) === 144 && v) {
+            active.get(key)?.stop()
+            active.set(key, live(p, v / 127))
+          } else if ((cmd & 240) === 128 || ((cmd & 240) === 144 && !v)) {
+            active.get(key)?.stop()
+            active.delete(key)
+          }
+        }
+    }
+    access.onstatechange = connect
+    connect()
+  } catch {
+    status('MIDI unavailable · Check browser permissions')
+  }
+}
+function pick(accept, callback) {
+  const input = $('file')
+  input.value = ''
+  input.accept = accept
+  input.onchange = async () => {
+    const f = input.files[0]
+    if (!f) return
+    document.querySelector('dialog').close()
+    try {
+      await callback(f)
+    } catch (e) {
+      status(e.message || 'Unable to read file')
+      console.error(e)
+    }
+  }
+  input.click()
+}
+$('back').onclick = () =>
+  pick('audio/*', async (f) => {
+    const audio = await decode(await f.arrayBuffer())
+    if (audio.length > 900 * rate) throw Error('Maximum length is 15 minutes')
+    remember()
+    tracks.push({ ...vocal(f.name), audio, level: 0.45 })
+    switchTo(index)
+    refresh()
+    status('Backing added · Select it in Tracks to mix')
+  })
+async function transcribe(audio) {
+  const worker = new Worker(new URL('./pitch.js', import.meta.url), {
+    type: 'module',
+  })
+  const { frames, onsets } = await new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => {
+      if (data.error) reject(Error(data.error))
+      else if (data.frames) resolve(data)
+      else status('Finding melody · ' + Math.round(data.progress * 100) + '%')
+    }
+    worker.onerror = (e) => reject(Error(e.message))
+    worker.postMessage({
+      audio,
+      url: new URL('./model/model.json', document.baseURI).href,
+    })
+  }).finally(() => worker.terminate())
+  const candidates = noteFramesToTime(
+    outputToNotesPoly(frames, onsets, 0.45, 0.3, 8, true, 1100, 130),
+  )
+  candidates.sort((a, b) => a.startTimeSeconds - b.startTimeSeconds)
+  const melody = []
+  for (const c of candidates) {
+    const n = note(
+      Math.max(0, c.startTimeSeconds * 2),
+      c.pitchMidi,
+      c.durationSeconds * 2,
+    )
+    n.v = c.amplitude
+    const prev = melody.at(-1)
+    if (prev && n.t - prev.t < 0.23) {
+      if (n.v <= prev.v) continue
+      melody.pop()
+    }
+    if (melody.length)
+      melody.at(-1).d = Math.min(melody.at(-1).d, n.t - melody.at(-1).t)
+    melody.push(n)
+  }
+  for (const n of melody) delete n.v
+  return melody
+}
+$('import').onclick = () =>
+  pick('.mid,.midi,audio/*', async (f) => {
+    stop()
+    status('Reading ' + f.name)
+    const data = await f.arrayBuffer()
+    let next,
+      bpm = 120
+    if (new DataView(data).getUint32(0) === 0x4d546864) {
+      const midi = new Midi(data)
+      bpm = Math.max(
+        40,
+        Math.min(250, Math.round(midi.header.tempos[0]?.bpm || 120)),
+      )
+      next = midi.tracks
+        .filter((t) => !t.instrument.percussion && t.notes.length)
+        .map((t, i) =>
+          vocal(
+            t.name || 'Voice ' + (i + 1),
+            t.notes
+              .filter((n) => n.duration > 0)
+              .map((n) => ({
+                ...note(
+                  (n.time * bpm) / 60,
+                  Math.max(low, Math.min(high, n.midi)),
+                  (n.duration * bpm) / 60,
+                ),
+                v: Math.sqrt(n.velocity),
+              })),
+          ),
+        )
+      next = next.filter((t) => t.notes.length)
+      next.sort((a, b) => average(b) - average(a))
+      function average(t) {
+        return t.notes.reduce((sum, n) => sum + n.p, 0) / t.notes.length
+      }
+      next.forEach((t, i) => (t.mute = i > 0))
+    } else {
+      const audio = await decode(data)
+      if (audio.length > 900 * rate) throw Error('Maximum length is 15 minutes')
+      status('Loading Basic Pitch…')
+      next = [
+        vocal('Melody', await transcribe(audio)),
+        { ...vocal('Original'), audio, level: 0.3, mute: true },
+      ]
+    }
+    if (next.some((t) => t.notes.some((n) => ((n.t + n.d) * 60) / bpm > 900)))
+      throw Error('Maximum length is 15 minutes')
+    if (!next[0]?.notes.length) throw Error('No melody detected')
+    remember()
+    tracks = next
+    $('tempo').value = bpm
+    switchTo(0)
+    status(next[0].notes.length + ' notes · Other tracks start muted')
+  })
+keys()
+demoSong()
+loadDefault()

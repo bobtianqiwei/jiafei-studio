@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/voice.wav
+public/model/
+.DS_Store
+.venv/
+previews/

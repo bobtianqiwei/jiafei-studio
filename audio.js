@@ -1,0 +1,183 @@
+// audio.js developed by Bob Tianqi Wei
+export const rate = 22050
+export const hz = (p) => 440 * 2 ** ((p - 69) / 12)
+const tau = Math.PI * 2
+
+export async function decode(data) {
+  const ctx = new OfflineAudioContext(1, 1, rate)
+  const b = await ctx.decodeAudioData(data)
+  const x = new Float32Array(b.length)
+  for (let c = 0; c < b.numberOfChannels; c++) {
+    const a = b.getChannelData(c)
+    for (let i = 0; i < x.length; i++) x[i] += a[i] / b.numberOfChannels
+  }
+  return x
+}
+
+// Normalized autocorrelation with a small preference for the shortest matching period.
+function period(x, i) {
+  let best = 0.52,
+    lag = 0
+  for (let k = 29; k < 200; k++) {
+    let aa = 0,
+      ab = 0,
+      bb = 0
+    for (let j = i - 180; j < i + 180; j += 2) {
+      const a = x[j] || 0,
+        b = x[j + k] || 0
+      aa += a * a
+      ab += a * b
+      bb += b * b
+    }
+    const score = (2 * ab) / (aa + bb + 0.0001) - k * 0.0006
+    if (score > best) {
+      best = score
+      lag = k
+    }
+  }
+  return lag
+}
+
+function slice(x) {
+  const lags = [],
+    marks = []
+  let peak = 0.01
+  for (let i = 0; i < x.length; i += 220) lags.push(period(x, i))
+  for (const v of x) peak = Math.max(peak, Math.abs(v))
+  const voiced = lags.filter(Boolean).sort((a, b) => a - b)
+  const base = voiced[voiced.length >> 1] || 60
+  for (let i = 0; i < x.length; ) {
+    const lag = lags[Math.floor(i / 220)] || base
+    let center = i
+    for (let j = i - Math.floor(lag * 0.2); j < i + lag * 0.2; j++)
+      if (x[j] > x[center]) center = j
+    marks.push({ center, lag })
+    i = center + lag
+  }
+  return { x, base, marks, lags, peak }
+}
+
+export function bank(x, count, cuts) {
+  if (x.length < 500 * count) throw Error('Recording too short')
+  const edges = [0]
+  for (let i = 1; i < count; i++) {
+    let pos = Math.floor((x.length * i) / count),
+      best = Infinity
+    const span = Math.floor((x.length / count) * 0.38)
+    for (let j = pos - span; j < pos + span; j += 80) {
+      let energy = 0
+      for (let k = j - 150; k < j + 150; k++) energy += x[k] ** 2
+      if (energy < best) {
+        best = energy
+        edges[i] = j
+      }
+    }
+    if (cuts) edges[i] = Math.round(cuts[i - 1] * rate)
+  }
+  edges.push(x.length)
+  return edges.slice(1).map((end, i) => slice(x.subarray(edges[i], end)))
+}
+
+// Original vowel synthesizer for projects without a recorded voice.
+export function synth(vowels) {
+  return vowels.map((v) => {
+    const formants = {
+      a: [850, 1350, 2900],
+      i: [300, 2400, 3200],
+      u: [350, 950, 2400],
+      e: [550, 1800, 2600],
+      o: [500, 950, 2800],
+    }[v] || [700, 1400, 2800]
+    const x = new Float32Array(7200)
+    for (let i = 0; i < x.length; i++) {
+      const t = i / rate
+      for (let k = 1; k < 24; k++) {
+        const f = k * 315
+        x[i] +=
+          Math.sin(tau * t * f) *
+          (0.45 / k +
+            formants.reduce(
+              (s, h) => s + Math.exp(-(((f - h) / 225) ** 2)),
+              0,
+            ) /
+              Math.sqrt(k))
+      }
+      x[i] *= Math.min(1, i / 450, (x.length - i) / 1700)
+    }
+    return slice(x)
+  })
+}
+
+// Pitch synchronous overlap-add. Grain spacing controls pitch, read speed controls formants.
+export function sing(sample, pitch, seconds, fx) {
+  const { x, base, marks, lags, peak } = sample
+  const out = new Float32Array(Math.max(1, Math.round(seconds * rate)))
+  const speed = 2 ** (fx.formant / 12),
+    drive = 1 + fx.drive / 10
+  const repeats = Math.min(
+    1 + fx.repeat,
+    Math.max(1, Math.floor(seconds / 0.063)),
+  )
+  const size = Math.floor(out.length / repeats)
+  for (let r = 0; r < repeats; r++) {
+    let m = 0
+    for (let i = 0; i < size; ) {
+      const pos = (i * x.length) / size
+      while (m + 1 < marks.length && marks[m + 1].center < pos) m++
+      const { center, lag } = marks[m]
+      const voiced = lags[Math.floor(pos / 220)]
+      const bend = fx.vibrato * 0.045 * Math.sin((tau * 7 * i) / rate)
+      const step =
+        (rate / hz(pitch + bend)) * (base / lag) ** (fx.robot / 100 - 1)
+      const width = Math.ceil(Math.max(step, lag / speed))
+      for (let j = -width; j <= width; j++) {
+        const dest = Math.round(i) + j
+        if (dest < 0 || dest >= size) continue
+        const src = voiced ? center + j * speed : pos + j
+        const n = Math.floor(src),
+          frac = src - n
+        const v = (x[n] || 0) * (1 - frac) + (x[n + 1] || 0) * frac
+        out[r * size + dest] +=
+          (v * (0.5 + 0.5 * Math.cos((Math.PI * j) / width)) * step) / width
+      }
+      i += step
+    }
+    for (let i = 0; i < size; i++) {
+      const j = r * size + i
+      out[j] =
+        0.78 *
+        Math.tanh((out[j] * drive) / peak) *
+        Math.min(1, i / 95, (size - i) / 220)
+    }
+  }
+  return out
+}
+
+export function wav(x) {
+  const bytes = new ArrayBuffer(44 + x.length * 2),
+    view = new DataView(bytes)
+  const tag = (i, s) =>
+    [...s].forEach((c, j) => view.setUint8(i + j, c.charCodeAt(0)))
+  tag(0, 'RIFF')
+  tag(8, 'WAVEfmt ')
+  tag(36, 'data')
+  for (const [i, v] of [
+    [4, bytes.byteLength - 8],
+    [16, 16],
+    [24, rate],
+    [28, rate * 2],
+    [40, x.length * 2],
+  ])
+    view.setUint32(i, v, true)
+  for (const [i, v] of [
+    [20, 1],
+    [22, 1],
+    [32, 2],
+    [34, 16],
+  ])
+    view.setUint16(i, v, true)
+  x.forEach((v, i) =>
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true),
+  )
+  return new Blob([bytes], { type: 'audio/wav' })
+}
