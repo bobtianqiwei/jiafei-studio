@@ -33,7 +33,7 @@ To use the matching 48 kHz studio export for the 20 verse syllables, save the or
 
 ## Play and edit
 
-- Space plays or pauses. Click the ruler to seek. Use the piano, computer keys starting at A, or Web MIDI in a supported browser on localhost or HTTPS. Live keys trigger short samples.
+- Space plays or pauses. Click the ruler to seek. Use the piano, computer keys starting at A, or Web MIDI in a supported browser on localhost or HTTPS. Hold a key to sustain the vowel and release it to fade out. Long notes in the piano roll and WAV export keep the original syllable ending.
 - Click a blank cell to draw. Drag a note to move it or its right edge to resize. Right-click or press Delete to remove it. Select a note and choose a syllable to override the sequence. Ah triggers the scream in the reference bank.
 - By phrase restarts the sequence after half a beat of silence or at a new eight-beat group. Random can also pick the scream.
 - The track selector switches between voices and audio. Plus adds a voice and minus removes the current track. Undo restores edits. Backing audio starts at zero and stays at its original speed.

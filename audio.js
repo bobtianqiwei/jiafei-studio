@@ -54,7 +54,20 @@ function slice(x) {
     marks.push({ center, lag })
     i = center + lag
   }
-  return { x, base, marks, lags, peak }
+  // Favor strong voiced frames late in the vowel, before the final consonant.
+  let sustain = 0, best = -1
+  for (let i = 0; i < lags.length; i++) {
+    const start = i * 220
+    let energy = 0
+    for (let j = start; j < start + 220 && j < x.length; j++) energy += x[j] ** 2
+    const weight = 1 - Math.abs(start / x.length - 0.7)
+    const score = energy * weight ** 3 * (lags[i] ? 1 : 0.05)
+    if (score > best) {
+      best = score
+      sustain = Math.min(start + 110, x.length - 1)
+    }
+  }
+  return { x, base, marks, lags, peak, sustain }
 }
 
 export function bank(x, count, cuts) {
@@ -109,20 +122,34 @@ export function synth(vowels) {
 }
 
 // Pitch synchronous overlap-add. Grain spacing controls pitch, read speed controls formants.
-export function sing(sample, pitch, seconds, fx) {
-  const { x, base, marks, lags, peak } = sample
-  const out = new Float32Array(Math.max(1, Math.round(seconds * rate)))
+export function sing(sample, pitch, seconds, fx, loop = null) {
+  const { x, base, marks, lags, peak, sustain } = sample
+  const frames = Math.max(1, Math.round(seconds * rate))
+  const out = new Float32Array(frames + (loop ? rate * 0.7 : 0))
   const speed = 2 ** (fx.formant / 12),
     drive = 1 + fx.drive / 10
   const repeats = Math.min(
     1 + fx.repeat,
     Math.max(1, Math.floor(seconds / 0.063)),
   )
-  const size = Math.floor(out.length / repeats)
+  const size = Math.floor(frames / repeats)
   for (let r = 0; r < repeats; r++) {
+    const start = r * size
+    const held = loop && r === repeats - 1
+    const length = held ? out.length - start : size
+    // Play the attack once, repeat a vowel grain, then resume the original ending.
+    const normal = Math.min(size, x.length)
+    const holdAt = sustain * normal / x.length
     let m = 0
-    for (let i = 0; i < size; ) {
-      const pos = (i * x.length) / size
+    for (let i = 0; i < length; ) {
+      const time = Math.max(i - (length - normal), Math.min(i, holdAt))
+      const pos = (time * x.length) / normal
+      // Align both loop boundaries to pitch pulses inside the sustained vowel.
+      if (held && i >= holdAt + 0.04 * rate) {
+        const t = (start + Math.round(i)) / rate
+        loop.loopStart ??= t
+        if (t >= loop.loopStart + 4 / 7) loop.loopEnd ??= t
+      }
       while (m + 1 < marks.length && marks[m + 1].center < pos) m++
       const { center, lag } = marks[m]
       const voiced = lags[Math.floor(pos / 220)]
@@ -132,22 +159,22 @@ export function sing(sample, pitch, seconds, fx) {
       const width = Math.ceil(Math.max(step, lag / speed))
       for (let j = -width; j <= width; j++) {
         const dest = Math.round(i) + j
-        if (dest < 0 || dest >= size) continue
+        if (dest < 0 || dest >= length) continue
         const src = voiced ? center + j * speed : pos + j
         const n = Math.floor(src),
           frac = src - n
         const v = (x[n] || 0) * (1 - frac) + (x[n + 1] || 0) * frac
-        out[r * size + dest] +=
+        out[start + dest] +=
           (v * (0.5 + 0.5 * Math.cos((Math.PI * j) / width)) * step) / width
       }
       i += step
     }
-    for (let i = 0; i < size; i++) {
-      const j = r * size + i
+    for (let i = 0; i < length; i++) {
+      const j = start + i
       out[j] =
         0.78 *
         Math.tanh((out[j] * drive) / peak) *
-        Math.min(1, i / 95, (size - i) / 220)
+        Math.min(1, i / 95, (length - i) / 220)
     }
   }
   return out

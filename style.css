@@ -400,6 +400,7 @@ input::-webkit-slider-thumb {
   font-size: 13px;
 }
 #keys {
+  touch-action: none;
   display: flex;
   position: relative;
   height: 116px;

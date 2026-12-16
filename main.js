@@ -471,7 +471,7 @@ roll.onpointerdown = (e) => {
     return
   }
   if (e.target.dataset.p) {
-    live(+e.target.dataset.p)
+    press(e, +e.target.dataset.p)
     return
   }
   if (track().audio) return
@@ -516,26 +516,63 @@ function sound(x, gain = 1) {
   src.buffer.copyToChannel(x, 0)
   volume.gain.value = gain
   src.connect(volume).connect(ctx.destination)
+  src.release = () => {
+    const now = ctx.currentTime
+    volume.gain.setValueAtTime(gain, now)
+    volume.gain.linearRampToValueAtTime(0, now + 0.025)
+    src.stop(now + 0.025)
+  }
   return src
 }
+let audition
 function preview(n) {
-  const src = sound(
-    sing(samples[n.s], n.p, Math.min(0.8, n.d * seconds()), fx),
-    0.75,
-  )
+  audition?.release()
+  const src = sound(sing(samples[n.s], n.p, n.d * seconds(), fx), 0.75)
+  audition = src
+  src.onended = () => {
+    if (audition === src) audition = null
+  }
   src.start()
-  return src
 }
+const active = new Map()
 let cursor = 0
-function live(p, v = 1) {
+function release(id) {
+  active.get(id)?.release()
+  active.delete(id)
+}
+function silence(prefix = '') {
+  for (const id of active.keys()) if (id.startsWith(prefix)) release(id)
+  if (!prefix) {
+    audition?.release()
+    audition = null
+  }
+}
+function live(id, p, v = 1) {
+  release(id)
   const s = cursor++ % (labels === defaults ? labels.length - 1 : labels.length)
-  const src = sound(sing(samples[s], p, 0.55, fx), v)
+  const loop = {}
+  const src = sound(sing(samples[s], p, 0.55, fx, loop), v)
+  src.loop = true
+  src.loopStart = loop.loopStart
+  src.loopEnd = loop.loopEnd
+  active.set(id, src)
   src.start()
   const key = $('keys').querySelector('[data-p="' + p + '"]')
   key?.classList.add('held')
-  src.onended = () => key?.classList.remove('held')
-  return src
+  src.key = key
+  src.onended = () => {
+    if (![...active.values()].some((voice) => voice.key === key))
+      key?.classList.remove('held')
+  }
 }
+function press(e, pitch) {
+  e.target.setPointerCapture(e.pointerId)
+  live('pointer:' + e.pointerId, pitch)
+}
+window.onpointerup = window.onpointercancel = window.onlostpointercapture =
+  (e) => release('pointer:' + e.pointerId)
+window.onkeyup = (e) => release(e.code)
+window.onblur = () => silence()
 function mix() {
   const duration = length() * seconds()
   if (duration > 900) throw Error('Maximum render length is 15 minutes')
@@ -596,6 +633,8 @@ function stop(s = 0) {
 }
 function play() {
   try {
+    audition?.release()
+    audition = null
     player = sound(mix())
     player.loop = loop
     player.onended = () => stop()
@@ -619,6 +658,7 @@ function refresh() {
 }
 $('play').onclick = () => (player ? stop(now()) : play())
 $('stop').onclick = () => {
+  silence()
   stop()
   $('scroll').scrollLeft = 0
 }
@@ -653,7 +693,7 @@ function keys() {
       b.style.left = ((w - 0.32) * 100) / count + '%'
       b.style.width = 64 / count + '%'
     } else w++
-    b.onpointerdown = () => live(p)
+    b.onpointerdown = (e) => press(e, p)
     $('keys').append(b)
   }
   $('oct').textContent = 'Octave ' + octave
@@ -683,28 +723,25 @@ window.onkeydown = (e) => {
   }
   if (['Backspace', 'Delete'].includes(e.key)) erase(selected)
   if (shortcuts.includes(e.key))
-    live(12 * (octave + 1) + shortcuts.indexOf(e.key))
+    live(e.code, 12 * (octave + 1) + shortcuts.indexOf(e.key))
 }
 $('midi').onclick = async () => {
   try {
     ctx ??= new AudioContext()
     await ctx.resume()
     const access = await navigator.requestMIDIAccess()
-    const active = new Map()
     const connect = () => {
+      silence('midi:')
       $('midi').textContent = access.inputs.size
         ? 'MIDI connected'
         : 'Waiting for MIDI'
       for (const input of access.inputs.values())
         input.onmidimessage = ({ data: [cmd, p, v] }) => {
-          const key = (cmd & 15) * 128 + p
-          if ((cmd & 240) === 144 && v) {
-            active.get(key)?.stop()
-            active.set(key, live(p, v / 127))
-          } else if ((cmd & 240) === 128 || ((cmd & 240) === 144 && !v)) {
-            active.get(key)?.stop()
-            active.delete(key)
-          }
+          const channel = `midi:${input.id}:${cmd & 15}:`
+          const type = cmd & 240
+          if (type === 144 && v) live(channel + p, p, v / 127)
+          else if (type === 128 || type === 144) release(channel + p)
+          else if (type === 176 && (p === 120 || p === 123)) silence(channel)
         }
     }
     access.onstatechange = connect
