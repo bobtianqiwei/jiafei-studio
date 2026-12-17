@@ -69,6 +69,7 @@ export function slice(x) {
     i = center + lag
   }
   // Favor strong voiced frames late in the vowel, before the final consonant.
+  const levels = []
   let sustain = 0,
     best = -1
   for (let i = 0; i < lags.length; i++) {
@@ -76,6 +77,7 @@ export function slice(x) {
     let energy = 0
     for (let j = start; j < start + 220 && j < x.length; j++)
       energy += x[j] ** 2
+    levels.push(Math.sqrt(energy / 220))
     const weight = 1 - Math.abs(start / x.length - 0.7)
     const score = energy * weight ** 3 * (lags[i] ? 1 : 0.05)
     if (score > best) {
@@ -83,7 +85,7 @@ export function slice(x) {
       sustain = Math.min(start + 110, x.length - 1)
     }
   }
-  return { x, base, marks, lags, peak, sustain }
+  return { x, base, marks, lags, peak, sustain, levels }
 }
 
 export function bank(x, count, cuts) {
@@ -137,11 +139,49 @@ export function synth(vowels) {
   })
 }
 
-// Pitch synchronous overlap-add. Grain spacing controls pitch, read speed controls formants.
+// Preserve the edges of a short syllable and hold only its voiced center.
+function sourceTime(i, length, normal, sample) {
+  const { x, sustain } = sample
+  if (normal === x.length)
+    return Math.max(i - (length - normal), Math.min(i, sustain))
+  const edge = Math.min(0.09 * rate, x.length * 0.2)
+  const edgeTime = Math.min(edge, normal * 0.32)
+  const holdAt = sustain < edge ? sustain * edgeTime / edge
+    : sustain > x.length - edge ? normal - (x.length - sustain) * edgeTime / edge
+    : edgeTime + (sustain - edge) * (normal - 2 * edgeTime) / (x.length - 2 * edge)
+  i = Math.max(i - (length - normal), Math.min(i, holdAt))
+  if (i < edgeTime) return i * edge / edgeTime
+  if (i > normal - edgeTime) return x.length - (normal - i) * edge / edgeTime
+  return edge + (i - edgeTime) * (x.length - 2 * edge) / (normal - 2 * edgeTime)
+}
+
+// Overlap unpitched grains on their own clock so sibilants never follow the MIDI pitch.
+// Randomizing vowel phase supplies the missing formant detail between sparse harmonics.
+function articulation(out, sample, normal, speed, detail) {
+  const { x, lags, base } = sample
+  const hop = 88
+  let seed = 12345
+  for (let i = 0; i < out.length + hop; i += hop) {
+    const pos = sourceTime(Math.min(i, out.length - 1), out.length, normal, sample)
+    const lag = lags[Math.floor(pos / 220)]
+    if (lag && !detail) continue
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    const center = lag ? pos + (seed / 4294967296 - 0.5) * base : pos
+    const gain = lag ? detail : 1
+    for (let j = -hop; j < hop; j++) {
+      if (i + j < 0 || i + j >= out.length) continue
+      const src = center + j * (lag ? speed : 1)
+      const n = Math.floor(src), f = src - n
+      const v = (x[n] || 0) * (1 - f) + (x[n + 1] || 0) * f
+      out[i + j] += gain * v * (0.5 + 0.5 * Math.cos(Math.PI * j / hop))
+    }
+  }
+}
+
 export function sing(sample, pitch, seconds, fx, loop = null) {
-  const { x, base, marks, lags, peak, sustain } = sample
+  const { x, base, marks, lags, peak, sustain, levels } = sample
   const frames = Math.max(1, Math.round(seconds * rate))
-  const out = new Float32Array(frames + (loop ? rate * 0.7 : 0))
+  const out = new Float32Array(frames + (loop ? rate * 1.2 : 0))
   const speed = 2 ** (fx.formant / 12),
     drive = 1 + fx.drive / 10
   const repeats = Math.min(
@@ -155,21 +195,16 @@ export function sing(sample, pitch, seconds, fx, loop = null) {
     const length = held ? out.length - start : size
     // Play the attack once, repeat a vowel grain, then resume the original ending.
     const normal = Math.min(size, x.length)
-    const holdAt = (sustain * normal) / x.length
-    // Give consonants and vowel transitions more time when compressing long syllables.
-    const edge = Math.min(0.09 * rate, x.length * 0.2)
-    const edgeTime = Math.min(edge, normal * 0.32)
+    const ratio = hz(pitch) * base / (rate * speed)
+    const distance = Math.abs(Math.log2(ratio))
+    const outside = Math.min(1, Math.max(0, (distance - 0.4) / 1.2))
+    const detail = outside * (ratio > 1 ? 0.95 : 0.65)
+    articulation(out.subarray(start, start + length), sample, normal, speed, detail)
     let m = 0
     for (let i = 0; i < length; ) {
-      const time = Math.max(i - (length - normal), Math.min(i, holdAt))
-      let pos = (time * x.length) / normal
-      if (x.length > normal) {
-        if (time < edgeTime) pos = time * edge / edgeTime
-        else if (time > normal - edgeTime) pos = x.length - (normal - time) * edge / edgeTime
-        else pos = edge + (time - edgeTime) * (x.length - 2 * edge) / (normal - 2 * edgeTime)
-      }
+      const pos = sourceTime(i, length, normal, sample)
       // Align both loop boundaries to pitch pulses inside the sustained vowel.
-      if (held && i >= holdAt + 0.04 * rate) {
+      if (held && i >= normal + 0.025 * rate) {
         const t = (start + Math.round(i)) / rate
         loop.loopStart ??= t
         if (t >= loop.loopStart + 4 / 7) loop.loopEnd ??= t
@@ -177,25 +212,35 @@ export function sing(sample, pitch, seconds, fx, loop = null) {
       while (m + 1 < marks.length && marks[m + 1].center < pos) m++
       const { center, lag } = marks[m]
       const voiced = lags[Math.floor(pos / 220)]
-      const bend = fx.vibrato * 0.045 * Math.sin((tau * 7 * i) / rate)
+      const bend = fx.vibrato * 0.045 * Math.sin((tau * (fx.vibratoHz ?? 7) * i) / rate)
       const trill = fx.trill && Math.floor(2 * fx.trillHz * i / rate) % 2 ? fx.trill : 0
       const step =
         (rate / hz(pitch + bend + trill)) * (base / lag) ** (fx.robot / 100 - 1)
-      // Limit each grain to roughly one source cycle at extreme transpositions.
-      const ratio = lag / step
-      const readSpeed = Math.max(ratio * 0.8, Math.min(speed, ratio * 1.35))
-      const width = Math.ceil(Math.max(step, lag / readSpeed))
-      const origin = Math.round(i)
-      for (let j = -width; j <= width; j++) {
-        const dest = origin + j
-        if (dest < 0 || dest >= length) continue
-        const offset = dest - i
-        const src = voiced ? center + offset * readSpeed : pos + offset
-        const n = Math.floor(src),
-          frac = src - n
-        const v = (x[n] || 0) * (1 - frac) + (x[n + 1] || 0) * frac
-        out[start + dest] +=
-          (v * (0.5 + 0.5 * Math.cos((Math.PI * offset) / width)) * step) / width
+      if (voiced) {
+        // Pulse spacing sets F0. The width of the source grain sets the vocal tract resonances.
+        const width = lag / speed
+        const radius = Math.ceil(Math.max(width, step))
+        const gain = Math.min(1.75, step / width) * (1 - outside * 0.48)
+        const root = outside * (levels[Math.floor(pos / 220)] || 0)
+        const origin = Math.round(i)
+        for (let j = -radius; j <= radius; j++) {
+          const dest = origin + j
+          if (dest < 0 || dest >= length) continue
+          const offset = dest - i
+          let value = 0
+          if (Math.abs(offset) < width) {
+            const src = center + offset * speed
+            const n = Math.floor(src), f = src - n
+            const v = (x[n] || 0) * (1 - f) + (x[n + 1] || 0) * f
+            value = gain * v * (0.5 + 0.5 * Math.cos(Math.PI * offset / width))
+          }
+          // Reinforce the fundamental at the extremes using the syllable's own amplitude.
+          if (root && Math.abs(offset) < step) {
+            const phase = Math.PI * offset / step
+            value += root * Math.cos(2 * phase) * (0.5 + 0.5 * Math.cos(phase))
+          }
+          out[start + dest] += value
+        }
       }
       i += step
     }
@@ -205,6 +250,15 @@ export function sing(sample, pitch, seconds, fx, loop = null) {
         0.78 *
         Math.tanh((out[j] * drive) / peak) *
         Math.min(1, i / 95, (length - i) / 220)
+    }
+  }
+  if (loop) {
+    const a = Math.round(loop.loopStart * rate)
+    const b = Math.round(loop.loopEnd * rate)
+    const fade = Math.min(a, 440)
+    for (let i = 0; i < fade; i++) {
+      const w = i / fade
+      out[b - fade + i] = out[b - fade + i] * (1 - w) + out[a - fade + i] * w
     }
   }
   return out

@@ -303,7 +303,9 @@ function demoSong() {
       if (tick < until && p >= 66) continue
       const [end,trill] = ornaments.get(tick) ?? [tick + duration, 0]
       if (trill) until = end
-      notes.push({...note(tick/480,p,(end-tick)/480), trill, v: Math.sqrt(velocity/127)})
+      const n = {...note(tick/480,p,(end-tick)/480), trill, v: Math.sqrt(velocity/127)}
+      if (trill) n.trillVibrato = 25
+      notes.push(n)
     }
     tracks = [vocal('Goldberg Aria', notes)]
     $('tempo').value = 120
@@ -398,7 +400,12 @@ function renderNote(n,accent=true) {
   if (hasScream && n.s === labels.length-1) return screamSample
   const velocity = Math.round((n.v??Math.SQRT1_2)**2*127)
   const effects = dynamics(velocity)
-  if(n.trill) Object.assign(effects,{trill:n.trill*prefs.interval,trillHz:prefs.trillHz})
+  if (n.trill && n.trillVibrato) {
+    effects.vibrato = n.trill * n.trillVibrato
+    effects.vibratoHz = prefs.trillHz
+  } else if (n.trill) {
+    Object.assign(effects,{trill:n.trill*prefs.interval,trillHz:prefs.trillHz})
+  }
   const y = sing(samples[n.s],n.p,n.d*seconds(),effects)
   if (accent && accentFor(velocity,n.s)) {
     const combined = new Float32Array(Math.max(y.length, screamSample.length))
