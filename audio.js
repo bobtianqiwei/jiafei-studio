@@ -198,7 +198,7 @@ export function sing(sample, pitch, seconds, fx, loop = null) {
     const ratio = hz(pitch) * base / (rate * speed)
     const distance = Math.abs(Math.log2(ratio))
     const outside = Math.min(1, Math.max(0, (distance - 0.4) / 1.2))
-    const detail = outside * (ratio > 1 ? 0.95 : 0.65)
+    const detail = outside * (ratio > 1 ? 0.72 : 0.49)
     articulation(out.subarray(start, start + length), sample, normal, speed, detail)
     let m = 0
     for (let i = 0; i < length; ) {
@@ -220,8 +220,8 @@ export function sing(sample, pitch, seconds, fx, loop = null) {
         // Pulse spacing sets F0. The width of the source grain sets the vocal tract resonances.
         const width = lag / speed
         const radius = Math.ceil(Math.max(width, step))
-        const gain = Math.min(1.75, step / width) * (1 - outside * 0.48)
-        const root = outside * (levels[Math.floor(pos / 220)] || 0)
+        const gain = Math.min(1.75, step / width) * (1 - outside * 0.34)
+        const root = 0.5 * outside * (levels[Math.floor(pos / 220)] || 0)
         const origin = Math.round(i)
         for (let j = -radius; j <= radius; j++) {
           const dest = origin + j
