@@ -20,16 +20,6 @@
               <stop offset=".78" stop-color="#ff299a" />
               <stop offset="1" stop-color="#930269" />
             </linearGradient>
-            <radialGradient id="orb" cx=".54" cy=".78" r=".8">
-              <stop stop-color="#acffff" />
-              <stop offset=".35" stop-color="#20f9ff" />
-              <stop offset=".7" stop-color="#0487e4" />
-              <stop offset="1" stop-color="#144795" />
-            </radialGradient>
-            <linearGradient id="glint" x2="0" y2="1">
-              <stop stop-color="white" />
-              <stop offset="1" stop-color="white" stop-opacity=".08" />
-            </linearGradient>
             <text
               id="name"
               x="102"
@@ -47,36 +37,13 @@
           </defs>
           <g transform="rotate(-3 250 72)">
             <path d="M64 108Q186 132 480 76Q243 146 64 108" fill="#fff" />
-            <circle
-              cx="61"
-              cy="63"
-              r="49"
-              fill="url(#orb)"
-              stroke="white"
-              stroke-width="3"
+            <image
+              href="./jiafei-avocado.webp"
+              x="-4"
+              y="3"
+              width="124"
+              height="124"
             />
-            <path
-              d="M6 89Q-8 114 82 77Q144 50 122 43"
-              fill="none"
-              stroke="#fff"
-              stroke-width="4"
-            />
-            <path
-              d="M45 82V40L85 30V71M45 50L85 40"
-              stroke="#043879"
-              stroke-width="8"
-              fill="none"
-            />
-            <g fill="white" stroke="white" transform="translate(-1 -2)">
-              <path
-                d="M45 82V40L85 30V71M45 50L85 40"
-                stroke-width="7"
-                fill="none"
-              />
-              <ellipse cx="36" cy="83" rx="12" ry="9" />
-              <ellipse cx="76" cy="72" rx="12" ry="9" />
-            </g>
-            <ellipse cx="58" cy="43" rx="38" ry="23" fill="url(#glint)" />
             <g stroke-linejoin="round">
               <use href="#name" y="3" stroke="#8a1669" stroke-width="11" />
               <use href="#name" stroke="white" stroke-width="10" />
