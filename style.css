@@ -588,6 +588,7 @@ input[type='range']::-webkit-slider-thumb {
   touch-action: none;
   display: flex;
   position: relative;
+  isolation: isolate;
   height: clamp(84px, 11vh, 136px);
   background: #233354;
 }
@@ -614,6 +615,7 @@ input[type='range']::-webkit-slider-thumb {
 }
 #keys .sharp {
   position: absolute;
+  z-index: 1;
   color: white;
   height: 63%;
   background:
