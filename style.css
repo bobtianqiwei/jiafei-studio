@@ -955,9 +955,19 @@ dialog::backdrop {
 }
 .effect span {display:flex;align-items:center;gap:6px}
 .effect button {font-size:10px;height:18px;padding:0 5px}
-#accentRow:not([hidden]) {display:flex;align-items:center;justify-content:space-between;margin:3px 16px 7px;gap:4px}
-#accent {font-size:11px;padding:0 6px;flex:1;height:25px}
-#threshold {width:50px;border:1px solid #af799c;border-radius:5px;height:25px;text-align:center;background:#fffc}
+#accentRow:not([hidden]) {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:5px;
+  margin:2px 19px 10px;
+}
+#accent {font-size:11px;padding:0 6px;height:23px;justify-self:start}
+#threshold {
+  background:linear-gradient(#3915404a,transparent 30%,#fff8 50%,transparent 55%),
+    linear-gradient(to right,#ebe7ef var(--cut),#fa32a0 var(--cut));
+}
+#threshold:disabled {opacity:.65;cursor:default}
 @media(min-width:681px) and (max-width:920px) {
   #sliders {grid-column:1/-1}
 }

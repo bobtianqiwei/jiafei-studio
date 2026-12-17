@@ -75,11 +75,16 @@ const defaults =
   )
 let labels = defaults,
   samples = synth('eioaaoueaaiiaiiuoioaa'.split(''))
-let hasScream = true
+let hasScream = true, screamSample
 const syllableCount = () => labels.length - Number(hasScream)
 function setVoice(list, data, name, scream = true) {
   silence()
   hasScream = scream
+  // Keep the original attack, pitch and duration. Apply only linear gain.
+  if (scream) {
+    const sample = data.at(-1)
+    screamSample = sample.x.map(v => v * 2.45 / sample.peak)
+  }
   $('accentRow').hidden = !scream
   cursor = -1
   stop()
@@ -343,7 +348,15 @@ function readSettings(reset = false) {
     prefs[field.id] = +field.value
     if (reset) localStorage.removeItem(key)
   }
+  updateThreshold()
 }
+function updateThreshold() {
+  const slider = $('threshold')
+  prefs.threshold = +slider.value
+  slider.style.setProperty('--cut', (100 * (prefs.threshold - 1) / 126) + '%')
+  $('thresholdValue').textContent = '> ' + slider.value
+}
+$('threshold').oninput = updateThreshold
 readSettings()
 function setAccent(enabled) {
   $('accent').classList.toggle('on',enabled)
@@ -381,22 +394,18 @@ function dynamics(velocity) {
 function accentFor(velocity, syllable) {
   return hasScream && syllable !== labels.length-1 && velocity > prefs.threshold && $('accent').classList.contains('on')
 }
-// Compress the scream peaks while keeping the accent above the sung note.
-function loudScream(x) {
-  return x.map(v => 1.8 * Math.tanh(9 * v))
-}
-function addScream(y) {
-  const scream = loudScream(samples.at(-1).x)
-  for(let i=0;i<Math.min(y.length,scream.length);i++)
-    y[i]+=scream[i]*Math.min(1,i/90,(scream.length-i)/350,(y.length-i)/350)
-}
 function renderNote(n,accent=true) {
+  if (hasScream && n.s === labels.length-1) return screamSample
   const velocity = Math.round((n.v??Math.SQRT1_2)**2*127)
   const effects = dynamics(velocity)
   if(n.trill) Object.assign(effects,{trill:n.trill*prefs.interval,trillHz:prefs.trillHz})
   const y = sing(samples[n.s],n.p,n.d*seconds(),effects)
-  if (hasScream && n.s === labels.length-1) return loudScream(y)
-  if(accent && accentFor(velocity,n.s)) addScream(y)
+  if (accent && accentFor(velocity,n.s)) {
+    const combined = new Float32Array(Math.max(y.length, screamSample.length))
+    combined.set(y)
+    for (let i=0; i<screamSample.length; i++) combined[i] += screamSample[i]
+    return combined
+  }
   return y
 }
 function assign(t) {
@@ -719,10 +728,11 @@ function release(id) {
   active.delete(id)
   if (![...active.values()].some(other => other.key === voice.key))
     voice.key?.classList.remove('held')
-  voice.accent?.release()
   voice.release()
 }
+const accents = new Map()
 function silence(prefix = '') {
+  for (const [src,id] of accents) if (id.startsWith(prefix)) src.release()
   for (const id of active.keys()) if (id.startsWith(prefix)) release(id)
   if (!prefix) {
     audition?.release()
@@ -745,10 +755,10 @@ function live(id, p, v = 1, now = performance.now()) {
   const src = sound(sing(samples[s], p, 0.55, dynamics(velocity), loop), gain)
   if (!accented && accentFor(velocity,s)) {
     accented = true
-    const y = new Float32Array(samples.at(-1).x.length)
-    addScream(y)
-    src.accent = sound(y,gain)
-    src.accent.start()
+    const accent = sound(screamSample, gain)
+    accents.set(accent,id)
+    accent.onended = () => accents.delete(accent)
+    accent.start()
   }
   src.loop = true
   src.loopStart = loop.loopStart
@@ -773,7 +783,8 @@ window.onblur = () => silence()
 function mix() {
   const duration = length() * seconds()
   if (duration > 900) throw Error('Maximum render length is 15 minutes')
-  const x = new Float32Array(Math.ceil(duration * rate))
+  let frames = Math.ceil(duration * rate)
+  const x = new Float32Array(frames + (hasScream ? screamSample.length : 0))
   for (const t of tracks) {
     if (t.mute) continue
     assign(t)
@@ -781,11 +792,13 @@ function mix() {
       for (let i = 0; i < t.audio.length; i++) x[i] += t.audio[i] * t.level
     }
     let lastAccent = -1
-    for (const n of t.notes) {
+    for (const [i,n] of t.notes.entries()) {
       const start = Math.round(n.t * seconds() * rate)
       const accent = lastAccent !== n.group && accentFor(Math.round((n.v??Math.SQRT1_2)**2*127),n.s)
       if (accent) lastAccent = n.group
+      if (hasScream && n.s === labels.length-1 && n.group !== i) continue
       const y = renderNote(n,accent)
+      frames = Math.max(frames,start+y.length)
       for (let i = 0; i < y.length; i++)
         x[start + i] += y[i] * t.level * (n.v ?? 1)
     }
@@ -793,7 +806,7 @@ function mix() {
   let peak = 1
   for (const a of x) peak = Math.max(peak, Math.abs(a))
   for (let i = 0; i < x.length; i++) x[i] /= peak
-  return x
+  return x.subarray(0,frames)
 }
 function now() {
   return player ? (ctx.currentTime - started) % player.buffer.duration : offset

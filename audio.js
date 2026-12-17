@@ -156,10 +156,18 @@ export function sing(sample, pitch, seconds, fx, loop = null) {
     // Play the attack once, repeat a vowel grain, then resume the original ending.
     const normal = Math.min(size, x.length)
     const holdAt = (sustain * normal) / x.length
+    // Give consonants and vowel transitions more time when compressing long syllables.
+    const edge = Math.min(0.09 * rate, x.length * 0.2)
+    const edgeTime = Math.min(edge, normal * 0.32)
     let m = 0
     for (let i = 0; i < length; ) {
       const time = Math.max(i - (length - normal), Math.min(i, holdAt))
-      const pos = (time * x.length) / normal
+      let pos = (time * x.length) / normal
+      if (x.length > normal) {
+        if (time < edgeTime) pos = time * edge / edgeTime
+        else if (time > normal - edgeTime) pos = x.length - (normal - time) * edge / edgeTime
+        else pos = edge + (time - edgeTime) * (x.length - 2 * edge) / (normal - 2 * edgeTime)
+      }
       // Align both loop boundaries to pitch pulses inside the sustained vowel.
       if (held && i >= holdAt + 0.04 * rate) {
         const t = (start + Math.round(i)) / rate

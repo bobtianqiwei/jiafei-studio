@@ -20,9 +20,10 @@ with sf.SoundFile(vocal) as track:
     x = track.read(-1 if cuts.exists() else 9 * track.samplerate, always_2d=True).mean(axis=1)
 
 # Keep the original first second intact so the scream has the same sample boundaries.
-intro, rate = sf.read(original, frames=44100, dtype="int16")
+intro, rate = sf.read(original, frames=44100, always_2d=True)
+intro = np.rint(np.clip(intro.mean(axis=1) * 32768, -32768, 32767)).astype(np.int16)
 if rate != 44100 or intro.shape != (44100,):
-    raise ValueError("Expected the original mono 44.1 kHz voice bank")
+    raise ValueError("Expected the original 44.1 kHz clip")
 x = resample_poly(x, 147, 160)
 pcm = np.rint(x * (32767 / max(1, np.max(np.abs(x))))).astype(np.int16)
 parts = [intro]
@@ -30,6 +31,9 @@ index = []
 if cuts.exists():
     for row in cuts.read_text().splitlines():
         name, start, end = row.split()
+        # Exclude the male rap and instrumental break in this export.
+        if float(start) < 138.3 and float(end) > 103.31:
+            continue
         a, b = round(float(start) * rate), round(float(end) * rate)
         if not 0 <= a < b <= len(pcm):
             raise ValueError(row)

@@ -24,11 +24,11 @@ python3.11 -m venv .venv
 
 ### Local vocal stem
 
-Save the original Demucs bank as `previews/voice-original.wav` first. The command below combines its scream with the matching 48 kHz studio export. If `previews/voice-cuts.tsv` exists, each row gives a syllable label and its start and end in seconds. The script packs the samples in row order and embeds their labels and lengths in the WAV. Without this private timing file it prepares the original 20-syllable verse. Both recordings stay local.
+Save the original reference MP3 as `previews/jiafei-original.mp3`. The scream plays at its recorded pitch and speed. The bank skips the male rap section. The command below combines its scream with the matching 48 kHz studio export. If `previews/voice-cuts.tsv` exists, each row gives a syllable label and its start and end in seconds. The script packs the samples in row order and embeds their labels and lengths in the WAV. Without this private timing file it prepares the original 20-syllable verse. Both recordings stay local.
 
 ```sh
 .venv/bin/python -m pip install scipy
-.venv/bin/python prepare_voice.py "yehuaxiang vocal.aif" previews/voice-original.wav
+.venv/bin/python prepare_voice.py "yehuaxiang vocal.aif" previews/jiafei-original.mp3
 ```
 
 ## Play and edit
