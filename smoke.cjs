@@ -57,7 +57,8 @@ async function run() {
     const [mei, ci] = synth(['e', 'i'])
     const fx = { robot: 100, formant: 2, repeat: 0, vibrato: 0, drive: 8 }
     const checkVoice = async (i, sample, pitch) => {
-      const expected = sing(sample, pitch, 0.55, fx, {})
+      const strength = (100 - 1) / 126
+      const expected = sing(sample, pitch, 0.55, {...fx,vibrato:4*strength,drive:8+6*strength}, {})
       const actual = await page.evaluate(
         (i) => Array.from(window.played[i].subarray(0, 600)),
         i,
@@ -87,6 +88,19 @@ async function run() {
     )
     await page.keyboard.up('a')
     await page.waitForFunction(() => !document.querySelector('#keys .held'))
+    for (const name of ['Vibrato', 'Distortion']) {
+      const high = page.getByLabel(name + ' maximum')
+      const low = page.getByLabel(name + ' minimum')
+      await high.press('End')
+      await low.press('End')
+      await high.press('Home')
+      assert.equal(await high.inputValue(), '100')
+      await low.press('Home')
+      assert.equal(await low.inputValue(), '0')
+    }
+    await page.click('#reset')
+    assert.equal(await page.getByLabel('Vibrato maximum').inputValue(), '4')
+    assert.equal(await page.getByLabel('Distortion maximum').inputValue(), '14')
     const notes = page.locator('.note')
     assert.equal(await notes.count(), 98)
     assert.equal(await page.locator('.trilled').count(),5)

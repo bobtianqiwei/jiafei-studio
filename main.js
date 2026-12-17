@@ -190,47 +190,62 @@ const settings = [
   ['vibrato', 'Vibrato', 0, 100, 0, '%'],
   ['drive', 'Distortion', 0, 100, 8, '%'],
 ]
+const controls = []
 for (const [id, title, min, max, value, unit] of settings) {
   const row = document.createElement('div')
   row.className = 'effect'
-  row.innerHTML =
-    '<span>' +
-    title +
-    '</span><output></output><input type="range" aria-label="' +
-    title +
-    '" min="' +
-    min +
-    '" max="' +
-    max +
-    '" value="' +
-    value +
-    '">'
+  row.innerHTML = '<span>' + title + '</span><output></output>'
   $('sliders').append(row)
-  const input = row.lastChild
-  if (id === 'vibrato' || id === 'drive') {
-    const toggle = document.createElement('button')
-    toggle.id = id + 'Velocity'
-    toggle.textContent = 'Velocity'
-    toggle.title = 'Increase ' + title + ' on harder notes'
-    row.firstChild.append(toggle)
+  const span = id === 'vibrato' ? 4 : id === 'drive' ? 6 : 0
+  const rail = document.createElement('div')
+  rail.className = span ? 'dual' : 'single'
+  row.append(rail)
+  function slider(label) {
+    const input = document.createElement('input')
+    input.type = 'range'
+    input.min = min
+    input.max = max
+    input.setAttribute('aria-label',label)
+    input.onchange = refresh
+    rail.append(input)
+    return input
   }
-  input.oninput = () => {
-    fx[id] = +input.value
-    input.style.setProperty('--v', (100 * (fx[id] - min)) / (max - min) + '%')
-    row.querySelector('output').textContent =
-      fx[id] + Number(id === 'repeat') + unit
+  const low = slider(span ? title + ' minimum' : title)
+  const high = span ? slider(title + ' maximum') : null
+  function update() {
+    fx[id] = +low.value
+    low.style.setProperty('--v', (100 * (fx[id] - min)) / (max - min) + '%')
+    if (high) {
+      fx[id+'Max'] = +high.value
+      rail.style.setProperty('--low',low.value+'%')
+      rail.style.setProperty('--high',high.value+'%')
+    }
+    row.querySelector('output').textContent = high
+      ? low.value + '–' + high.value + '%'
+      : fx[id] + Number(id === 'repeat') + unit
   }
-  input.oninput()
-  input.onchange = refresh
+  low.oninput = () => {
+    if (high && +low.value > +high.value) low.value = high.value
+    update()
+  }
+  if (high) {
+    rail.title = 'MIDI velocity 1–127 maps from the left handle to the right'
+    high.oninput = () => {
+      if (+high.value < +low.value) high.value = low.value
+      update()
+    }
+  }
+  controls.push(random => {
+    low.value = random ? Math.round(min + Math.random() * (max-min-span)) : value
+    if (high) high.value = +low.value + span
+    update()
+  })
 }
 function preset(random) {
-  document.querySelectorAll('.effect input').forEach((input, i) => {
-    const [, , min, max, value] = settings[i]
-    input.value = random ? Math.round(min + Math.random() * (max - min)) : value
-    input.oninput()
-  })
+  for (const reset of controls) reset(random)
   refresh()
 }
+for (const reset of controls) reset(false)
 $('reset').onclick = () => preset(false)
 $('random').onclick = () => {
   preset(true)
@@ -330,20 +345,16 @@ function readSettings(reset = false) {
   }
 }
 readSettings()
-const switches = ['driveVelocity','vibratoVelocity','accent']
-function toggleEffect(id, enabled) {
-  $(id).classList.toggle('on', enabled)
-  $(id).setAttribute('aria-pressed',enabled)
-  if (id === 'accent') $('threshold').disabled = !enabled
+function setAccent(enabled) {
+  $('accent').classList.toggle('on',enabled)
+  $('accent').setAttribute('aria-pressed',enabled)
+  $('threshold').disabled = !enabled
 }
-for (const id of switches) {
-  toggleEffect(id,localStorage.getItem(id)==='true')
-  $(id).onclick=()=>{
-    const enabled = !$(id).classList.contains('on')
-    toggleEffect(id,enabled)
-    localStorage.setItem(id,enabled)
-    refresh()
-  }
+setAccent(localStorage.getItem('accent') === 'true')
+$('accent').onclick = () => {
+  setAccent($('threshold').disabled)
+  localStorage.setItem('accent',!$('threshold').disabled)
+  refresh()
 }
 $('preferences').onclick = () => $('prefs').showModal()
 $('defaults').onclick = () => { readSettings(true); draw(); refresh() }
@@ -363,24 +374,28 @@ $('trill').onclick = () => {
   if (!player) preview(selected)
 }
 function dynamics(velocity) {
-  const strength = Math.max(0,(velocity-64)/63)
-  return {...fx,
-    vibrato: Math.min(100,fx.vibrato+($('vibratoVelocity').classList.contains('on')?4*strength:0)),
-    drive: Math.min(100,fx.drive+($('driveVelocity').classList.contains('on')?6*strength:0))}
+  const strength = (velocity - 1) / 126
+  const at = id => fx[id] + (fx[id+'Max'] - fx[id]) * strength
+  return {...fx, vibrato: at('vibrato'), drive: at('drive')}
 }
 function accentFor(velocity, syllable) {
   return hasScream && syllable !== labels.length-1 && velocity > prefs.threshold && $('accent').classList.contains('on')
 }
+// Compress the scream peaks while keeping the accent above the sung note.
+function loudScream(x) {
+  return x.map(v => 1.8 * Math.tanh(9 * v))
+}
 function addScream(y) {
-  const scream = samples.at(-1).x
+  const scream = loudScream(samples.at(-1).x)
   for(let i=0;i<Math.min(y.length,scream.length);i++)
-    y[i]+=scream[i]*0.55*Math.min(1,i/90,(scream.length-i)/350,(y.length-i)/350)
+    y[i]+=scream[i]*Math.min(1,i/90,(scream.length-i)/350,(y.length-i)/350)
 }
 function renderNote(n,accent=true) {
   const velocity = Math.round((n.v??Math.SQRT1_2)**2*127)
   const effects = dynamics(velocity)
   if(n.trill) Object.assign(effects,{trill:n.trill*prefs.interval,trillHz:prefs.trillHz})
   const y = sing(samples[n.s],n.p,n.d*seconds(),effects)
+  if (hasScream && n.s === labels.length-1) return loudScream(y)
   if(accent && accentFor(velocity,n.s)) addScream(y)
   return y
 }
@@ -685,7 +700,7 @@ function sound(x, gain = 1) {
 let audition
 function preview(n) {
   audition?.release()
-  const src = sound(renderNote(n), 0.75)
+  const src = sound(renderNote(n), hasScream && (n.s === labels.length-1 || !$('threshold').disabled) ? 0.35 : 0.75)
   audition = src
   src.onended = () => {
     if (audition === src) audition = null
@@ -726,12 +741,13 @@ function live(id, p, v = 1, now = performance.now()) {
   const s = cursor
   const loop = {}
   const velocity = id.startsWith('midi:') ? Math.round(v*127) : 64
-  const src = sound(sing(samples[s], p, 0.55, dynamics(velocity), loop), v)
+  const gain = hasScream && !$('threshold').disabled ? v * 0.35 : v
+  const src = sound(sing(samples[s], p, 0.55, dynamics(velocity), loop), gain)
   if (!accented && accentFor(velocity,s)) {
     accented = true
     const y = new Float32Array(samples.at(-1).x.length)
     addScream(y)
-    src.accent = sound(y,v)
+    src.accent = sound(y,gain)
     src.accent.start()
   }
   src.loop = true
