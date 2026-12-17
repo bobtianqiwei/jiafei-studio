@@ -685,15 +685,19 @@ let ctx,
   loop = true
 // Some browsers require a page gesture before accepting audio from a MIDI device.
 function unlockAudio() {
-  ctx ??= new AudioContext()
-  ctx.resume()
-  if (midiAccess?.inputs.size) $('midi').textContent = 'MIDI connected'
-  window.removeEventListener('pointerdown', unlockAudio)
-  window.removeEventListener('keydown', unlockAudio)
+  if (!ctx) {
+    ctx = new AudioContext()
+    ctx.onstatechange = updateMidiStatus
+  }
+  if (ctx.state !== 'running') ctx.resume().catch(updateMidiStatus)
+}
+function updateMidiStatus() {
+  if (!midiAccess) return
+  $('midi').textContent = !midiAccess.inputs.size ? 'Waiting for MIDI'
+    : ctx.state === 'running' ? 'MIDI connected' : 'Enable sound'
 }
 function sound(x, gain = 1) {
-  ctx ??= new AudioContext()
-  ctx.resume()
+  unlockAudio()
   const src = ctx.createBufferSource(),
     volume = ctx.createGain()
   src.buffer = ctx.createBuffer(1, x.length, rate)
@@ -950,32 +954,22 @@ async function connectMidi(automatic = false) {
   if ($('midi').disabled) return
   $('midi').disabled = true
   try {
-    if (!automatic) {
-      ctx ??= new AudioContext()
-      await ctx.resume()
-    }
+    unlockAudio()
     const access = (midiAccess ??= await navigator.requestMIDIAccess())
     const connect = (event) => {
       if (event?.port?.type === 'input' && event.port.state === 'disconnected')
         silence('midi:' + event.port.id + ':')
-      $('midi').textContent = access.inputs.size
-        ? 'MIDI connected'
-        : 'Waiting for MIDI'
+      updateMidiStatus()
       for (const input of access.inputs.values())
         input.onmidimessage = ({ data: [cmd, p, v], timeStamp }) => {
           const channel = `midi:${input.id}:${cmd & 15}:`
           const type = cmd & 240
           if (type === 144 && v) {
             live(channel + p, p, v / 127, timeStamp)
-            if (ctx.state !== 'running') $('midi').textContent = 'Enable sound'
           }
           else if (type === 128 || type === 144) release(channel + p)
           else if (type === 176 && (p === 120 || p === 123)) silence(channel)
         }
-    }
-    if (automatic) {
-      window.addEventListener('pointerdown', unlockAudio)
-      window.addEventListener('keydown', unlockAudio)
     }
     access.onstatechange = connect
     connect()
@@ -986,6 +980,8 @@ async function connectMidi(automatic = false) {
   }
 }
 $('midi').onclick = () => connectMidi()
+window.addEventListener('pointerdown', unlockAudio)
+window.addEventListener('keydown', unlockAudio)
 if (navigator.requestMIDIAccess) connectMidi(true)
 
 function pick(accept, callback) {

@@ -5,7 +5,10 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 
 async function run() {
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    args: ['--autoplay-policy=no-user-gesture-required'],
+  })
   try {
     const page = await browser.newPage()
     const errors = []
@@ -46,7 +49,6 @@ async function run() {
     await page.goto(process.argv[2] || 'http://127.0.0.1:5173/')
     await page.getByText('Synth voice', { exact: true }).waitFor()
     await page.getByText('MIDI connected').waitFor()
-    await page.click('header', { position: { x: 2, y: 2 } })
     await page.evaluate(() => {
       window.noteAt(100, 60)
       window.noteAt(161, 64)

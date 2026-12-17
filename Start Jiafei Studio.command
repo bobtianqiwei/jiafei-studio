@@ -12,5 +12,5 @@ if [ ! -x node_modules/.bin/vite ] || [ ! -f public/model/model.json ]; then
   npm ci || exit 1
 fi
 
-export BROWSER='/Applications/Google Chrome.app'
+export BROWSER='./launch.js'
 exec npm run dev -- --open
