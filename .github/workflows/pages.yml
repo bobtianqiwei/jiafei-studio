@@ -1,6 +1,9 @@
 # pages.yml developed by Bob Tianqi Wei
 name: Publish Jiafei Studio
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
   pages: write
@@ -17,7 +20,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: test ! -f dist/voice.wav
+      - run: cmp public/voice.wav dist/voice.wav
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

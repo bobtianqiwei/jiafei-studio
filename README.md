@@ -2,7 +2,11 @@
 
 Turn everything into Jiafei.
 
+[![Jiafei Studio with the Goldberg Aria loaded in the piano roll](jiafei-studio.png)](https://bobtianqiwei.com/jiafei-studio/)
+
 Jiafei Studio is a browser sampler and piano roll. Import a MIDI file or song, map the melody to syllables, and export a mono 22.05 kHz WAV. The browser processes your files locally. Reloading clears your session.
+
+[Open Jiafei Studio](https://bobtianqiwei.com/jiafei-studio/)
 
 ## Run
 
@@ -10,25 +14,20 @@ Use Node.js 22. Run `npm ci`, then `npm run dev`. With the server running and Ch
 
 ## Voice bank
 
-The reference is a short [Ye Hua Xiang edit on Myinstants](https://www.myinstants.com/en/instant/jiafei-ye-hua-xiang-35735/). It contains part of the verse, an edited ending and a scream. The recording and stems are excluded from Git. Use material you have permission to process and share.
+The default voice bank is built from a female vocal stem of *Ye Hua Xiang* extracted and exported by Bob Tianqi Wei. It includes 292 syllable samples and the scream from the earlier [Myinstants edit](https://www.myinstants.com/en/instant/jiafei-ye-hua-xiang-35735/). The app loads the prepared `public/voice.wav` by default. The source recordings and editing files remain local.
 
-* Without a local bank the app uses synthetic vowels. Click **Synth voice** to load a vocal. The exact reference MP3 is recognized by its SHA-256 digest and gets timed cuts. This option retains the backing.
-* For a cleaner local default, use Python 3.11 and the commands below with that reference clip. The first run downloads the Demucs model. Reload the app when it finishes.
-* For any other recording, supply a different output path as the second argument. Open the voice bank, enter space-separated syllable labels and load the trimmed vocal. The slicer searches for low energy near each expected boundary. Long pauses and uneven delivery reduce accuracy.
+The bundled voice samples are provided for noncommercial experimentation and exchange only. They are excluded from the code's MIT license. Rights in the original recordings remain with their respective holders.
+
+To use another recording, open the voice bank, enter space-separated syllable labels, and load a trimmed vocal. The slicer searches for low energy near each expected boundary. Long pauses and uneven delivery reduce accuracy. If the default bank fails to load, the app falls back to synthetic vowels.
+
+### Build the voice bank locally
+
+With the 48 kHz vocal stem, the earlier scream source, and the syllable timings, run the commands below. Each row of `previews/voice-cuts.tsv` gives a syllable label and its start and end in seconds. The script skips the male rap, writes the WAV to `public/voice.wav`, and embeds the syllable index. Pass a different path to `separate.py` when using it to isolate your own samples so the bundled bank stays available.
 
 ```sh
 python3.11 -m venv .venv
-.venv/bin/python -m pip install demucs==4.1.0 torch==2.5.1 torchaudio==2.5.1 soundfile imageio-ffmpeg 'numpy<2'
-.venv/bin/python separate.py jiafei-ye-hua-xiang.mp3
-```
-
-### Local vocal stem
-
-Save the original reference MP3 as `previews/jiafei-original.mp3`. The scream plays at its recorded pitch and speed. The bank skips the male rap section. The command below combines its scream with the matching 48 kHz studio export. If `previews/voice-cuts.tsv` exists, each row gives a syllable label and its start and end in seconds. The script packs the samples in row order and embeds their labels and lengths in the WAV. Without this private timing file it prepares the original 20-syllable verse. Both recordings stay local.
-
-```sh
-.venv/bin/python -m pip install scipy
-.venv/bin/python prepare_voice.py "yehuaxiang vocal.aif" previews/jiafei-original.mp3
+.venv/bin/python -m pip install numpy scipy soundfile
+.venv/bin/python prepare_voice.py "yehuaxiang vocal.aif" previews/jiafei-original.mp3 previews/voice-cuts.tsv
 ```
 
 ## Play and edit
@@ -50,6 +49,14 @@ The sampler draws on the workflows of [auto-YTPMV](https://github.com/Jzurcc/aut
 
 ## GitHub Pages
 
-Choose GitHub Actions as the Pages source and run **Publish Jiafei Studio** manually. The workflow uses a clean checkout and rejects a bundled voice.wav. A local build copies everything in public, including any private voice.wav. Keep that build private.
+Set the Pages source to **GitHub Actions**. **Publish Jiafei Studio** runs on pushes to `main` and can also be run manually. The workflow checks that the deployed build contains the bundled voice bank.
 
-The original code is MIT licensed. Recordings, models and third-party libraries retain their own terms.
+To embed the studio, add this iframe to your page. Web MIDI depends on browser support and permission.
+
+```html
+<iframe src="https://bobtianqiwei.com/jiafei-studio/"
+        title="Jiafei Studio" allow="midi"
+        style="width: 100%; height: 900px; border: 0"></iframe>
+```
+
+The original code is MIT licensed. Models and third-party libraries retain their own terms.
